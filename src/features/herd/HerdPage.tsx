@@ -91,7 +91,7 @@ function HerdTable() {
       case 'stock': return <Num v={fmt(r.stock)} cls={r.stock < 0 ? 'b neg' : 'b'} />;
       case 'prog': return <Num v={r.prog + '%'} />;
       case 'exp': return <Num v={fmt(r.exp)} />;
-      case 'first': return r.sold > 0 ? <Chip t="info">출하 중</Chip> : r.firstOver > 0 ? <Txt v={md(r.first)} sub={r.firstOver + '일 경과'} cls="neg" /> : md(r.first);
+      case 'first': return r.sold > 0 ? <Chip t="info">출하 중</Chip> : r.firstOver > 0 ? <Txt v={md(r.first)} sub={r.firstOver + '일 경과'} cls="neg" /> : r.firstFeed ? <Txt v={md(r.first)} sub={'사료 · 오늘 ' + r.firstFeed.wNow + 'kg'} /> : md(r.first);
       case 'end': return md(addIso(r.first, T.shipPeriodDays));
       case 'next': return md(addIso(r.first, T.shipPeriodDays + T.emptyDays));
       case 'plan': return settled(r)
@@ -288,7 +288,7 @@ function Detail({ who, order, onDeath }: { who: string; order: string[]; onDeath
     const n = mi * 4 + k; const v = n <= d.week ? (d.weekly[n - 1] ?? 0) : null; const c = heat(v); const st = addIso(d.date, 7 * (n - 1));
     return { n: n + '주', v: v === null ? '' : v === 0 ? '·' : String(v), bg: v === null ? 'transparent' : c.bg, fg: c.fg, bd: n === d.week ? '2px solid #1F4E3D' : v === null ? '1px dashed #D9D3C6' : '1px solid transparent', tag: d.marks[n] || '', range: md(st) + '~' + md(addIso(st, 6)), title: n + '주차 · ' + md(st) + '~' + md(addIso(st, 6)) + (v === null ? ' · 아직' : ' · 폐사 ' + v + '두') };
   }) }));
-  const sched: [string, string][] = [['첫출하예정', d.sold > 0 ? '출하 중' : md(d.first) + (d.firstOver > 0 ? ' (' + d.firstOver + '일 경과)' : '')], ['출하종료', md(addIso(d.first, T.shipPeriodDays))], ['다음 전입', md(addIso(d.first, T.shipPeriodDays + T.emptyDays))], ['마지막 출하', d.last ? md(d.last) + ' (' + d.since + '일 전)' : '없음'], ['예상 출하두수', fmt(d.exp) + '두']];
+  const sched: [string, string][] = [['첫출하예정', d.sold > 0 ? '출하 중' : md(d.first) + (d.firstOver > 0 ? ' (' + d.firstOver + '일 경과)' : '')], ...(d.sold === 0 && d.firstFeed ? [['첫출하 근거', `사료 기준 · 두당 ${fmt(d.firstFeed.perHead)}/${fmt(d.firstFeed.need)}kg · 오늘 추정 ${d.firstFeed.wNow}kg · 섭취 ${Math.round(d.firstFeed.k * 100)}% (${md(d.firstFeed.feedAt)}까지 실적)`] as [string, string]] : []), ['출하종료', md(addIso(d.first, T.shipPeriodDays))], ['다음 전입', md(addIso(d.first, T.shipPeriodDays + T.emptyDays))], ['마지막 출하', d.last ? md(d.last) + ' (' + d.since + '일 전)' : '없음'], ['예상 출하두수', fmt(d.exp) + '두']];
   const on = isPlanned(d);
   const lg = '36px 46px 52px 44px 40px 44px 46px 46px';
   // 동 매칭: 농장 설정의 동 목록(없으면 1~8동)에서 고른다

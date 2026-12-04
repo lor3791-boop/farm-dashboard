@@ -25,7 +25,7 @@ export const THRESHOLD_GROUPS: { title: string; note?: string; items: { k: K; la
   { title: '육성률·문제농가', items: [
     { k: 'problemSurvivalPct', label: '문제농가 (그룹 육성률)', unit: '% 미만' }
   ] },
-  { title: '출하·전입 일정', note: '첫출하예정 = 전입일 + (첫출하 체중 − 전입평체) ÷ 일당증체량', items: [
+  { title: '출하·전입 일정', note: '첫출하예정 = 두당 누적 사료섭취량이 조견표상 첫출하 체중까지의 섭취량에 닿는 날 (사료 자료 없으면 전입일 + (첫출하 체중 − 전입평체) ÷ 일당증체량)', items: [
     { k: 'firstShipWeightKg', label: '첫출하 체중', unit: 'kg' },
     { k: 'targetShipWeightKg', label: '출하평체 목표', unit: 'kg' },
     { k: 'defaultAdgKg', label: '일당증체량 기본값', unit: 'kg/일' },

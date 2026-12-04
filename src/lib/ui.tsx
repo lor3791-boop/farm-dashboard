@@ -52,7 +52,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
 
 // 필터가 적용된 그룹·농장 — 홈·돈군·분석이 함께 쓴다
 export function useHerd() {
-  const { data, deaths, ships, groups, imports, up } = useData();
+  const { data, deaths, ships, groups, imports, up, feed, feedAt } = useData();
   const { s, set, saved, save } = useUi();
   // 기준일 이후 폐사·출하를 반영한 그룹 + 폐사 기록별 나눔(크레임/폐사)
   // full = 정산완료 포함 전체, all = 정산완료 처리한 그룹을 뺀 목록(화면 대부분은 all만 씀)
@@ -64,9 +64,9 @@ export function useHerd() {
     const pre = buildGroups(data.thresholds, saved.firstShipByFarm, { deaths, groups, ships: [], dongs: saved.groupDong, claimFix: saved.claimFix });
     const caps = pre.map((g) => ({ farm: g.farm, group: g.group, date: g.date, sold: g.sold, stock: g.stock, ageRef: g.age - Math.round((Date.parse(TODAY) - Date.parse(REF)) / 864e5) })); // Group.age = 오늘 일령 → 기준일 일령으로
     const a = shipAssign(tot, imports, ships, saved.shipGroup ?? {}, caps, REF);
-    const g = buildGroups(data.thresholds, saved.firstShipByFarm, { deaths, groups, ships: a.live, dongs: saved.groupDong, claimFix: saved.claimFix, lastShip: a.last }, sp);
+    const g = buildGroups(data.thresholds, saved.firstShipByFarm, { deaths, groups, ships: a.live, dongs: saved.groupDong, claimFix: saved.claimFix, lastShip: a.last, feed, feedAt }, sp);
     return { full: g, split: sp, asg: a.asg, liveShips: a.live };
-  }, [data, saved.firstShipByFarm, saved.groupDong, saved.claimFix, saved.shipGroup, deaths, ships, groups, imports, tot]);
+  }, [data, saved.firstShipByFarm, saved.groupDong, saved.claimFix, saved.shipGroup, deaths, ships, groups, imports, tot, feed, feedAt]);
   const all = useMemo(() => full.filter((r) => !saved.settled[r.who]), [full, saved.settled]);
   const shipRows = useMemo(() => allShips(ships, imports), [ships, imports, up.total.rows]); // eslint-disable-line react-hooks/exhaustive-deps
   const farms = useMemo(() => [...new Set(full.map((r) => r.farm))], [full]);
@@ -78,5 +78,5 @@ export function useHerd() {
   const isPlanned = (r: Group) => (saved.planned[r.who] === undefined ? r.rec : saved.planned[r.who]);
   const setPlanned = (r: Group, v: boolean) => save({ planned: { ...saved.planned, [r.who]: v } });
   const togglePlan = (r: Group) => () => setPlanned(r, !isPlanned(r));
-  return { all, full, rowsFull, split, asg, deaths, ships, groups, imports, shipRows, liveShips, farms, farmBad, selSet, passFarm, rows, isPlanned, setPlanned, togglePlan, s, set, saved, save, T: data?.thresholds };
+  return { all, full, rowsFull, split, asg, deaths, ships, groups, imports, feed, feedAt, shipRows, liveShips, farms, farmBad, selSet, passFarm, rows, isPlanned, setPlanned, togglePlan, s, set, saved, save, T: data?.thresholds };
 }

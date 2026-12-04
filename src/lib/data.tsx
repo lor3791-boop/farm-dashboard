@@ -4,6 +4,7 @@ import type { AppData, ManualShip } from '@/data/types';
 import type { DeathRow } from './repo';
 import type { ManualGroup } from './calc/herd';
 import { mergeImports, type ShipImport, type ImpRow } from './shipImport';
+import { mergeFeed, feedAtOf, type FeedRow, type FeedUpload } from './feedSheet';
 import { unpackTotal, type TotRow } from './shipTotal';
 import type { FcBaseDoc, FcBaseMonths } from './fcBase';
 import { setShipBase } from './calc/ship';
@@ -28,8 +29,8 @@ export interface Resync { doc: DeathRow; rows: DeathRow[] }
 // 농장이 공유 화면에서 고친·지운 '다른 곳 입력' 폐사 (share/{열쇠}/fixes) — target 못 찾으면 undefined
 export interface FarmFix { id: string; _path: string; farm: string; ref: string; was: { date: string; dong: string; group: string; count: number }; date: string; dong: string; group: string; count: number; remove?: boolean; at: string }
 export interface Fixing { fix: FarmFix; target?: DeathRow }
-interface DataState { data: AppData | null; error: string; deaths: DeathRow[]; removing: Removing[]; resync: Resync[]; fixing: Fixing[]; relink: DeathRow[]; ships: (ManualShip & { id: string })[]; groups: (ManualGroup & { id: string })[]; uploads: (ShipImport & { id: string })[]; imports: ImpRow[]; sheetErr: string; loading: boolean; refresh: () => Promise<void>; up: Uploaded }
-const Ctx = createContext<DataState>({ data: null, error: '', deaths: [], removing: [], resync: [], fixing: [], relink: [], ships: [], groups: [], uploads: [], imports: [], sheetErr: '', loading: true, refresh: async () => {}, up: { total: { doc: null, rows: [] }, loans: { doc: null, rows: [] }, monthly: { doc: null, rows: [], bins: [] }, fcBase: { doc: null, months: {} }, fcRest: { ym: '', at: '', farms: {} } } });
+interface DataState { data: AppData | null; error: string; deaths: DeathRow[]; removing: Removing[]; resync: Resync[]; fixing: Fixing[]; relink: DeathRow[]; ships: (ManualShip & { id: string })[]; groups: (ManualGroup & { id: string })[]; feed: FeedRow[]; feedAt?: string; uploads: (ShipImport & { id: string })[]; imports: ImpRow[]; sheetErr: string; loading: boolean; refresh: () => Promise<void>; up: Uploaded }
+const Ctx = createContext<DataState>({ data: null, error: '', deaths: [], removing: [], resync: [], fixing: [], relink: [], ships: [], groups: [], feed: [], uploads: [], imports: [], sheetErr: '', loading: true, refresh: async () => {}, up: { total: { doc: null, rows: [] }, loans: { doc: null, rows: [] }, monthly: { doc: null, rows: [], bins: [] }, fcBase: { doc: null, months: {} }, fcRest: { ym: '', at: '', farms: {} } } });
 export const useData = () => useContext(Ctx);
 
 export function DataProvider({ children }: { children: ReactNode }) {
@@ -48,6 +49,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [groups, setGroups] = useState<(ManualGroup & { id: string })[]>([]);
   const [uploads, setUploads] = useState<(ShipImport & { id: string })[]>([]);
   const imports = useMemo(() => mergeImports(uploads), [uploads]);
+  // 피그온 그룹 사료 사용(정산자료 › 사료 사용에 올린 파일) — 사료 기준 첫출하예정에 쓴다
+  const [feedUps, setFeedUps] = useState<(FeedUpload & { id: string })[]>([]);
+  const feed = useMemo(() => mergeFeed(feedUps), [feedUps]);
+  const feedAt = useMemo(() => feedAtOf(feedUps), [feedUps]);
   const [cfg, setCfg] = useState<Record<string, any>>({});
   const up: Uploaded = useMemo(() => {
     const t = cfg.shipTotal as TotalDoc | undefined, l = cfg.bondLoan as LoanDoc | undefined, m = cfg.bondMonthly as MonthlyDoc | undefined;
@@ -65,9 +70,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
     const u3 = repo.watch<ManualShip>('shipments', setShips);
     const u4 = repo.watch<ManualGroup>('groups', setGroups);
     const u5 = repo.watch<ShipImport>('shipImport', setUploads);
+    const u8 = repo.watch<FeedUpload>('feed', setFeedUps);
     const u7 = repo.watch<FarmFix>('**/fixes', (L) => setFixes(L as FarmFix[]), () => {});
     const u6 = repo.watch<any>('config', (L) => { const o: Record<string, any> = {}; L.forEach((d) => { if (['shipTotal', 'bondLoan', 'bondMonthly', 'fcBase', 'fcRest'].includes(d.id)) o[d.id] = d; }); setCfg(o); });
-    return () => { u1(); u2(); u3(); u4(); u5(); u6(); u7(); };
+    return () => { u1(); u2(); u3(); u4(); u5(); u6(); u7(); u8(); };
   }, [repo]);
   // 폐사입력 앱(구글시트) 기록: 기준일 이후를 1분마다, 저장·수정 직후에 다시 읽는다
   const key = (st.data?.ui as any)?.pyesaKey ?? '';
@@ -152,5 +158,5 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }, [fsDeaths, sheet, pend, fixes]);
   const loading = !st.data || (!!key && !sheetReady);
   const refresh = useCallback(() => loadRef.current(), []);
-  return <Ctx.Provider value={{ ...st, deaths, removing, resync, fixing, relink, ships, groups, uploads, imports, sheetErr, loading, refresh, up }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ ...st, deaths, removing, resync, fixing, relink, ships, groups, feed, feedAt, uploads, imports, sheetErr, loading, refresh, up }}>{children}</Ctx.Provider>;
 }

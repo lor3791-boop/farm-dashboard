@@ -1,0 +1,55 @@
+// 사료 기준 첫출하예정 — 피그온 그룹 사료 사용 + 리더 정밀성장조견표.
+// 1) 두당 누적 섭취 = 누적 사료 ÷ 평균 사육두수((최초두수 + 현재 재고) ÷ 2).
+// 2) 사료 자료 마지막 날 뒤 ~ 오늘은 조견표 일당 섭취 × 그룹 추세계수 k(실제 ÷ 조견표)로 채운다(이번 달 예상 섭취).
+// 3) 추정체중 = 두당 누적 섭취를 조견표 누계 섭취에 맞춘 체중. 필요 섭취 = 조견표에서 전입평체 → 첫출하 체중까지 먹는 양.
+// 4) 첫출하예정 = 두당 누적 섭취가 필요 섭취에 닿는 날 (앞으로도 그룹 속도 k로 먹는다고 봄).
+// 출하가 시작된 그룹·사료 자료가 14일 미만인 그룹은 null → 일당증체 산식을 쓴다.
+import { addIso, days } from './dates';
+import { tableAge, tableFeed, tableW } from './fcr';
+import { GROWTH_AGE0, GROWTH_FEED } from '@/data/growthTable';
+import type { FeedRow } from '@/lib/feedSheet';
+
+export interface FeedFirst { date: string; wNow: number; perHead: number; need: number; k: number; feedAt: string }
+
+const N = GROWTH_FEED.length;
+// 누계 섭취(kg/두) → 표 일령 (소수)
+export function ageByFeed(f: number) {
+  if (f <= GROWTH_FEED[0]) return GROWTH_AGE0;
+  if (f >= GROWTH_FEED[N - 1]) return GROWTH_AGE0 + N - 1 + (f - GROWTH_FEED[N - 1]) / (GROWTH_FEED[N - 1] - GROWTH_FEED[N - 2]);
+  let a = 0; while (GROWTH_FEED[a + 1] < f) a++;
+  return GROWTH_AGE0 + a + (f - GROWTH_FEED[a]) / (GROWTH_FEED[a + 1] - GROWTH_FEED[a]);
+}
+const monthEnd = (m: string) => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10); };
+const K_MIN = 0.7, K_MAX = 1.3; // 앞으로의 섭취 속도는 조견표의 70~130% 안에서만 (자료가 덜 들어온 달 때문에 튀지 않게)
+
+export function feedFirstShip(g: { farm: string; group: string; date: string; avgw: number; inn: number; stock: number }, feed: FeedRow[], opt: { targetKg: number; today: string; feedAt?: string }): FeedFirst | null {
+  const rows = feed.filter((r) => r[0] === g.farm && r[1] === g.group);
+  const cum = rows.reduce((a, r) => a + r[4], 0);
+  if (!rows.length || cum <= 0) return null;
+  const lastM = rows.map((r) => r[2]).sort().pop()!;
+  const feedAt = [opt.today, monthEnd(lastM), ...(opt.feedAt ? [opt.feedAt] : [])].sort()[0];
+  const dFeed = days(g.date, feedAt);
+  const heads = (g.inn + g.stock) / 2;
+  if (dFeed < 14 || heads <= 0) return null;
+  const t0 = tableAge(g.avgw), F0 = tableFeed(t0);
+  const F = (d: number) => tableFeed(t0 + d) - F0; // 전입 후 d일까지 조견표 두당 섭취
+  const perFeed = cum / heads;
+  if (F(dFeed) <= 0) return null;
+  const k = perFeed / F(dFeed);
+  const kc = Math.min(K_MAX, Math.max(K_MIN, k));
+  // 전입 후 d일까지 두당 섭취: 자료 기간은 실제(k로 나눠 깔기), 그 뒤는 그룹 속도 kc로 이어감
+  const at = (d: number) => (d <= dFeed ? k * F(d) : perFeed + kc * (F(d) - F(dFeed)));
+  const dToday = Math.max(dFeed, days(g.date, opt.today));
+  const perHead = at(dToday);
+  const need = tableFeed(tableAge(opt.targetKg)) - F0;
+  let d = 0;
+  if (need > 0) { while (d < 400 && at(d + 1) < need) d++; d++; }
+  return {
+    date: addIso(g.date, d),
+    wNow: Math.round(tableW(ageByFeed(F0 + perHead)) * 10) / 10,
+    perHead: Math.round(perHead * 10) / 10,
+    need: Math.round(need * 10) / 10,
+    k: Math.round(k * 100) / 100,
+    feedAt,
+  };
+}

@@ -3,13 +3,15 @@
 import type { Thresholds } from '@/data/types';
 import { G as G0, LOTS as LOTS0, LAST_SHIP, WEEKLY, REF, TODAY as SNAP_TODAY, FARM_SURV, G_DEATH_1101_1105, type Lot, type GRow } from '@/data/snapshot';
 import { iso, days, addIso, r1 } from './dates';
+import { feedFirstShip, type FeedFirst } from './firstShip';
+import type { FeedRow } from '@/lib/feedSheet';
 import { applyDeaths, type DeathLike, type Split, type DeathBase } from '@/share/applyDeaths';
 
 // 기준일(스냅샷/돈수불) 이후 입력분 — 폐사와 출하(등판서·직접 입력)
 export interface LiveShip { farm: string; group: string; date: string; n: number }
 // 직접 등록한 그룹 (피그온 전입현황 업로드 전) — dongs: ['1','2'] (동 없이 관리면 빈 배열)
 export interface ManualGroup { id?: string; farm: string; group: string; dongs: string[]; date: string; inn: number; claim: number; avgw: number; age: number; totalKg?: number; source?: string; memo?: string }
-export interface Live { deaths: DeathLike[]; ships: LiveShip[]; groups?: ManualGroup[]; dongs?: Record<string, string>; lastShip?: Record<string, string>; claimFix?: Record<string, number> } // dongs: 사육현황에서 고친 그룹별 동 ('민서 26-7' → '1·2동' 또는 '—')
+export interface Live { deaths: DeathLike[]; ships: LiveShip[]; groups?: ManualGroup[]; dongs?: Record<string, string>; lastShip?: Record<string, string>; claimFix?: Record<string, number>; feed?: FeedRow[]; feedAt?: string } // dongs: 사육현황에서 고친 그룹별 동 ('민서 26-7' → '1·2동' 또는 '—')
 const mmdd = (d: string) => d.slice(5);
 // 두수 기준 (피그온): 최초두수 = 실제 농장 전입두수, 전입두수 = 최초두수 − 크레임.
 // 스냅샷 G[4]·로트 l[1]은 피그온 '전입두수'(크레임 뺀 값), 재고 G[7]도 크레임을 뺀 두수다.
@@ -40,6 +42,7 @@ export interface Group {
   inn: number; death: number; sold: number; stock: number; week: number; avgw: number;
   lots: Lot[]; claim: number; claimLeft: number; claimDead: number; liveDeath: number; liveSold: number; net: number; age: number; prog: number; surv: number; expSurv: number; bad: boolean;
   last: string | null; since: number | null; first: string; firstOver: number; exp: number;
+  firstFeed: FeedFirst | null; // 사료 기준 첫출하예정 근거 (null = 사료 자료 없음 → 일당증체 산식)
   rec: boolean; recWhy: string; warn: string[]; warnBad: boolean;
   weekly: number[]; wkSum: number; wkDiff: number; marks: Record<number, string>; stage: '출하 중' | '출하 전';
 }
@@ -98,7 +101,11 @@ export function buildGroups(T: Thresholds, firstShipByFarm: Record<string, numbe
     o.bad = o.surv < T.problemSurvivalPct;
     { const a = LAST_SHIP[who], b = live?.lastShip?.[who]; o.last = (a && b ? (a > b ? a : b) : a || b) || null; } // 피그온 기준일 값 + 이후 출하
     o.since = o.last ? days(o.last, TODAY) : null;
-    o.first = addIso(o.date, Math.round(((firstShipByFarm[farm] || T.firstShipWeightKg) - o.avgw) / T.defaultAdgKg));
+    { // 첫출하예정: 출하 전·사료 자료 있으면 두당 누적 사료섭취량(조견표) 기준, 아니면 (첫출하 체중 − 전입평체) ÷ 일당증체
+      const target = firstShipByFarm[farm] || T.firstShipWeightKg;
+      o.firstFeed = o.sold === 0 && live?.feed?.length ? feedFirstShip(o, live.feed, { targetKg: target, today: TODAY, feedAt: live.feedAt }) : null;
+      o.first = o.firstFeed?.date ?? addIso(o.date, Math.round((target - o.avgw) / T.defaultAdgKg));
+    }
     o.firstOver = o.sold === 0 ? days(o.first, TODAY) : 0;
     o.exp = Math.round(o.net * (FARM_SURV[farm] || 0.95));
     const c1 = o.prog >= T.settleProgressPct;
