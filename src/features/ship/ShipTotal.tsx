@@ -34,7 +34,7 @@ export function ShipTotalCard() {
     setBusy(true); setMsg(null);
     try {
       const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
-      const rf = makeResolver(farms, data?.nameMap);
+      const rf = makeResolver(farms, data?.nameMap, data?.farms);
       const per = wb.SheetNames.map((n) => parseTotalSheet(XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: '', raw: true }) as unknown[][], rf, n));
       const L = mergeTotal(per);
       if (!L.length) throw new Error("담당농장 출하를 찾지 못했습니다 — '날짜·팀·담당자·농가명·출하처·출하두수' 머리줄이 있는 출하실적종합(新) 파일인지 확인하세요");

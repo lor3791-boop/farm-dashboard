@@ -44,12 +44,7 @@ export function ShipUpload() {
 
   const groupsOf = (f: string) => all.filter((r) => r.farm === f).sort((a, b) => (a.date < b.date ? -1 : 1));
   const defGroup = (f: string) => (groupsOf(f).find((r) => r.stock > 0 && r.sold > 0) ?? groupsOf(f).find((r) => r.stock > 0) ?? groupsOf(f)[0])?.group ?? '';
-  const resolveFarm = (shipper: string) => {
-    if (farms.includes(shipper)) return shipper;
-    const m = (data?.nameMap ?? []).find((x) => !x.excluded && x.target && (x.source === shipper || x.source.replace(/\(.*\)/, '') === shipper));
-    if (m && farms.includes(m.target)) return m.target;
-    return farms.find((f) => shipper.includes(f)) ?? '';
-  };
+  const resolveFarm = makeResolver(farms, data?.nameMap, data?.farms);
   const lastDest = (f: string) => SHIP.filter((x) => x[1] === f).sort((a, b) => (a[0] < b[0] ? 1 : -1))[0]?.[2] ?? DESTS[0];
 
   const onFile = async (file: File) => {
@@ -315,7 +310,7 @@ export function ShipImportCard() {
     setMsg(null);
     try {
       const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
-      const rf = makeResolver(farms, data?.nameMap);
+      const rf = makeResolver(farms, data?.nameMap, data?.farms);
       let res: ReturnType<typeof parseShipImport> | null = null, last = '';
       for (const n of wb.SheetNames) { try { res = parseShipImport(XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: '', raw: true }) as unknown[][], rf); break; } catch (e) { last = (e as Error).message; } }
       if (!res) throw new Error(last);

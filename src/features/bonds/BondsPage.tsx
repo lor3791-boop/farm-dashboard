@@ -36,7 +36,7 @@ export function BondsPage() {
   const [val, setVal] = useState('');
   const [showDone, setShowDone] = useState<Record<string, boolean>>({});
 
-  const rf = () => makeResolver(farms, data?.nameMap);
+  const rf = () => makeResolver(farms, data?.nameMap, data?.farms);
   const upLoan = async (f: File) => {
     setBusy('loan'); setMsg(null);
     try {

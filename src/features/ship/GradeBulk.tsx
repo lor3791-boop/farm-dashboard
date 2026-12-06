@@ -13,6 +13,7 @@ import { fmt, md, r1 } from '@/lib/calc/dates';
 import type { ManualShip } from '@/data/types';
 import { Sheet } from '@/components/Sheet';
 import { DraftChip } from '@/components/DraftChip';
+import { makeResolver } from '@/lib/names';
 
 const DESTS = [...new Set(SHIP.map((x) => x[2]))].filter((d) => !d.includes('중단')).sort((a, b) => shortDest(a).localeCompare(shortDest(b), 'ko'));
 interface Item { id: number; sh: GradeSheet; farm: string; dest: string; weigh: string; segs: Seg[]; m: TeamMatch | null; cut: string; skip: boolean }
@@ -27,12 +28,7 @@ export function GradeBulk({ files, onClose, onDone }: { files: File[]; onClose: 
   const [busy, setBusy] = useState(false);
   const team = useMemo(() => teamRows(uploads), [uploads]);
   const groupsOf = (f: string) => all.filter((r) => r.farm === f).sort((a, b) => (a.date < b.date ? -1 : 1));
-  const resolveFarm = (shipper: string) => {
-    if (farms.includes(shipper)) return shipper;
-    const m = (data?.nameMap ?? []).find((x) => !x.excluded && x.target && (x.source === shipper || x.source.replace(/\(.*\)/, '') === shipper));
-    if (m && farms.includes(m.target)) return m.target;
-    return farms.find((f) => shipper.includes(f)) ?? '';
-  };
+  const resolveFarm = makeResolver(farms, data?.nameMap, data?.farms);
 
   useEffect(() => {
     (async () => {

@@ -30,3 +30,17 @@ describe('담당농장 추가 시 이름 맞춤', () => {
     expect(r.excluded('예성')).toBe(false);
   });
 });
+describe('농장주명으로 맞춤', () => {
+  const O = [{ name: '민서', owner: '최진수' }, { name: '재성', owner: '박상배' }, { name: 'A', owner: '김둘' }, { name: 'B', owner: '김둘' }];
+  const r = makeResolver(['민서', '재성', 'A', 'B'], [], O);
+  it('농장주 이름 그대로·괄호·띄어쓰기·앞뒤 글자', () => {
+    expect(r('최진수')).toBe('민서');
+    expect(r('박 상배')).toBe('재성');
+    expect(r('최진수(위탁)')).toBe('민서');
+    expect(r('농장주 박상배')).toBe('재성');
+  });
+  it('한 농장주가 두 농장이면 맞추지 않음, 모르는 이름도 빈칸', () => {
+    expect(r('김둘')).toBe('');
+    expect(r('홍길동')).toBe('');
+  });
+});
