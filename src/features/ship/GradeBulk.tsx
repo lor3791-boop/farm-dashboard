@@ -5,11 +5,11 @@ import * as XLSX from 'xlsx';
 import { useHerd } from '@/lib/ui';
 import { useAuth } from '@/lib/auth';
 import { useData } from '@/lib/data';
-import { parseGradeSheet, segRows, segsByTrace, type GradeSheet, type Seg } from '@/lib/gradeSheet';
-import { matchTeam, teamRows, fifoGroups, headGap, gapFlag, gapText, typYield, type TeamMatch } from '@/lib/gradeMatch';
+import { parseGradeSheet, segRows, segsByTrace, splitByShipper, type GradeSheet, type Seg } from '@/lib/gradeSheet';
+import { matchTeam, teamRows, fifoGroups, headGap, gapFlag, gapText, typYield, plantDest, suggestTeam, DFREQ, NEAR, type TeamMatch, type TeamRec } from '@/lib/gradeMatch';
 import { SHIP } from '@/data/snapshot';
 import { shortDest, shipBase } from '@/lib/calc/ship';
-import { fmt, md, r1 } from '@/lib/calc/dates';
+import { fmt, md, r1, addIso } from '@/lib/calc/dates';
 import type { ManualShip } from '@/data/types';
 import { Sheet } from '@/components/Sheet';
 import { DraftChip } from '@/components/DraftChip';
@@ -33,7 +33,7 @@ export function GradeBulk({ files, onClose, onDone }: { files: File[]; onClose: 
   // 계류 중 폐사·폐기 확인: 팀 두수와 1~2두 차이, 또는 생체 대비 도체중이 1~2두분 차이
   const warnOf = (x: Item) => {
     const n = x.sh.rows.length, W = Number(x.weigh), carc = x.sh.rows.reduce((a, r) => a + r.carc, 0);
-    if (x.m && x.m.gap) return `팀 ${x.m.team.n}두 · 등판서 ${n}두 (${Math.abs(x.m.gap)}두 ${x.m.gap > 0 ? '적음' : '많음'}) — 계류 중 폐사·폐기 확인`;
+    if (x.m && x.m.gap) return `팀 ${x.m.team.n}두 · 등판서 ${n}두 (${Math.abs(x.m.gap)}두 ${x.m.gap > 0 ? '적음' : '많음'}) — ${x.m.gap > 0 && x.m.gap <= NEAR ? '계류 중 폐사·폐기 확인' : '두수 확인'}`;
     const g = headGap(n, W, carc, typYield(base, x.farm));
     return gapFlag(g) ? gapText(g) : '';
   };
@@ -46,25 +46,36 @@ export function GradeBulk({ files, onClose, onDone }: { files: File[]; onClose: 
           const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: false });
           let g: GradeSheet | null = null;
           for (const n of wb.SheetNames) { try { g = parseGradeSheet(XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: '', raw: true }) as unknown[][], file.name); break; } catch { /* 다음 시트 */ } }
-          if (g) got.push(g); else fail.push(file.name);
+          if (g) got.push(...splitByShipper(g)); else fail.push(file.name);
         } catch { fail.push(file.name); }
       }
       got.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.file.localeCompare(b.file)));
       const fs = got.map((g) => resolveFarm(g.shipper));
-      const ms = matchTeam(got.map((g, i) => ({ farm: fs[i], date: g.date, n: g.rows.length })), team);
+      const ms = matchTeam(got.map((g, i) => ({ farm: fs[i], date: g.date, n: g.rows.length, kg: g.kg, plant: g.plant })), team);
       const rec = fifoGroups(got.map((g, i) => ({ farm: fs[i], n: g.rows.length })), all);
       setItems(got.map((sh, i) => ({
         id: i, sh, farm: fs[i], m: ms[i], cut: '',
-        dest: ms[i]?.team.dest ?? (fs[i] ? SHIP.filter((x) => x[1] === fs[i]).sort((a, b) => (a[0] < b[0] ? 1 : -1))[0]?.[2] ?? DESTS[0] : DESTS[0]),
-        weigh: ms[i] ? String(r1(ms[i]!.team.live)) : '',
+        dest: ms[i]?.team.dest ?? (plantDest(sh.plant, DFREQ) || (fs[i] ? SHIP.filter((x) => x[1] === fs[i]).sort((a, b) => (a[0] < b[0] ? 1 : -1))[0]?.[2] ?? DESTS[0] : DESTS[0])),
+        weigh: ms[i] ? String(r1(ms[i]!.team.live)) : sh.kg ? String(sh.kg) : '',
         segs: [{ start: 0, group: rec[i] }],
-        skip: ships.some((x) => x.kind === 'grade' && x.file === sh.file && x.farm === fs[i])
+        skip: ships.some((x) => x.kind === 'grade' && x.file === sh.file && x.farm === fs[i] && x.n > 0 && x.date >= addIso(sh.date, -1) && x.date <= sh.date)
       })));
       setBad(fail);
     })();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const up = (id: number, p: Partial<Item>) => setItems((L) => L!.map((x) => (x.id === id ? { ...x, ...p } : x)));
+  const ownerOf = (f: string) => data?.farms.find((x) => x.name === f)?.owner ?? '';
+  // 팀 실적 없음: 농장 이름·농장주가 비슷하고 날짜·두수가 가까운 팀 줄 추천 → 누르면 그 실적으로 채움
+  const pick = (x: Item, t: TeamRec) => {
+    const farm = x.farm || t.farm;
+    up(x.id, { m: { team: t, how: 'pick', nDiff: t.n !== x.sh.rows.length, gap: t.n - x.sh.rows.length }, farm, weigh: String(r1(t.live)), dest: t.dest, ...(farm !== x.farm ? { segs: [{ start: 0, group: fifoGroups([{ farm, n: x.sh.rows.length }], all)[0] }] } : {}) });
+  };
+  const sugOf = (x: Item) => {
+    if (x.m || !items) return [];
+    const taken = new Set(items.filter((o) => o.m && !o.skip).map((o) => o.m!.team));
+    return suggestTeam({ farm: x.farm, date: x.sh.date, n: x.sh.rows.length, kg: x.sh.kg, plant: x.sh.plant, shipper: x.sh.shipper }, team, taken, ownerOf);
+  };
   const dateOf = (x: Item) => x.m?.team.date ?? x.sh.date;
   const check = (x: Item) => {
     const W = Number(x.weigh), carc = x.sh.rows.reduce((a, r) => a + r.carc, 0);
@@ -125,13 +136,21 @@ export function GradeBulk({ files, onClose, onDone }: { files: File[]; onClose: 
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
                       <b>{md(dateOf(x))}</b>{x.m?.how === 'prev' && <span className="muted small">(판정 {md(x.sh.date)})</span>}
                       <b>{n}두</b>
-                      {x.m ? (x.m.nDiff ? <span className="chip warn">두수 다름 · 팀 {x.m.team.n}두</span> : <span className="chip ok">팀 실적 맞춤</span>) : <span className="chip bad">팀 실적 없음</span>}
+                      {x.m ? (x.m.how === 'pick' ? <span className="chip info">팀 실적 고름 · {x.m.team.farm} {x.m.team.n}두</span> : x.m.nDiff ? <span className="chip warn">두수 다름 · 팀 {x.m.team.n}두</span> : <span className="chip ok">팀 실적 맞춤</span>) : <span className="chip bad">팀 실적 없음</span>}
+                      <span className="muted small">{x.sh.shipper}</span>
                       <span className="muted small" style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{x.sh.file}</span>
                       {ships.some((s) => s.kind === 'grade' && s.file === x.sh.file && s.farm === x.farm) && <span className="chip warn">이미 저장한 파일</span>}
                       <label className="small"><input type="checkbox" checked={x.skip} onChange={(e) => up(x.id, { skip: e.target.checked })} /> 빼기</label>
                     </div>
                     {!x.skip && (
                       <>
+                        {!x.m && sugOf(x).length > 0 && (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginTop: 8 }}>
+                            <span className="small muted">추천 팀 실적</span>
+                            {sugOf(x).map((t, k) => <button key={k} className="btn sm" onClick={() => pick(x, t)}>{md(t.date)} {t.farm} {t.n}두 · {fmt(r1(t.live))}kg · {shortDest(t.dest)}</button>)}
+                          </div>
+                        )}
+                        {x.m?.how === 'pick' && <div style={{ marginTop: 6 }}><button className="btn sm ghost" onClick={() => up(x.id, { m: null })}>고른 팀 실적 빼기</button></div>}
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'end', marginTop: 8 }}>
                           {!f && <label className="small">농장<br /><select value={x.farm} onChange={(e) => up(x.id, { farm: e.target.value, segs: [{ start: 0, group: '' }] })}><option value="">고르세요</option>{farms.map((o) => <option key={o}>{o}</option>)}</select></label>}
                           <label className="small">생체중량(kg)<br /><input inputMode="decimal" value={x.weigh} onChange={(e) => up(x.id, { weigh: e.target.value.replace(/[^\d.]/g, '') })} style={{ width: 110 }} /></label>

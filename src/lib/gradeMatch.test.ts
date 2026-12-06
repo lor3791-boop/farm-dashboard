@@ -49,3 +49,26 @@ describe('계류 중 폐사·폐기 (1~2두 차이)', () => {
     expect(gapFlag(headGap(40, 40 * 115, 40 * 88.5, 0.77))).toBe(false);
   });
 });
+
+import { suggestTeam, plantDest, destKey } from './gradeMatch';
+describe('같은 두수 여러 줄·추천·작업장', () => {
+  it('같은 날 65두 두 줄 — 파일 이름 계근중량에 가까운 줄, 작업장과 출하처 같은 줄', () => {
+    const team = [T('2026-12-02', '산성농원', 65, 8140), T('2026-12-02', '산성농원', 65, 8020)];
+    const r = matchTeam([{ farm: '산성농원', date: '2026-12-02', n: 65, kg: 8020 }, { farm: '산성농원', date: '2026-12-02', n: 65, kg: 8140 }], team);
+    expect([r[0]!.team.live, r[1]!.team.live]).toEqual([8020, 8140]);
+    const t2 = [T('2026-12-04', '용암', 65, 7430, '참푸른'), T('2026-12-04', '용암', 65, 7100, '(주)일호이앤에프농업회사법인')];
+    expect(matchTeam([{ farm: '용암', date: '2026-12-04', n: 65, plant: '(유)금돈' }], t2)[0]!.team.live).toBe(7100);
+  });
+  it('작업장 → 출하처', () => {
+    expect(destKey('(유)금돈')).toBe('일호');
+    expect(plantDest('(유)참푸른글로벌', ['(주)일호이앤에프농업회사법인', '(유)참푸른글로벌'])).toBe('(유)참푸른글로벌');
+    expect(plantDest('(유)금돈', ['(유)참푸른글로벌', '(주)일호이앤에프농업회사법인'])).toBe('(주)일호이앤에프농업회사법인');
+  });
+  it('팀 실적 추천 — 농장주가 비슷한 농장, 날짜·두수 가까운 순', () => {
+    const team = [T('2026-12-01', '골드피그', 75, 8660), T('2026-12-01', '민서', 75, 8600), T('2026-11-20', '골드피그', 75, 8600)];
+    const own = (f: string) => ({ 골드피그: '금종찬', 민서: '최진수' } as Record<string, string>)[f] ?? '';
+    const s = suggestTeam({ farm: '', date: '2026-12-01', n: 75, shipper: '금종찬', plant: '(유)금돈' }, team, new Set(), own);
+    expect(s.map((x) => x.farm)).toEqual(['골드피그', '민서']);
+  });
+  it('도체중 많은 쪽은 표시 안 함', () => { expect(gapFlag(-1.2)).toBe(false); });
+});

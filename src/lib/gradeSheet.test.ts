@@ -31,3 +31,14 @@ describe('등판서 읽기', () => {
   });
   it('등급 표기', () => { expect(normGrade('1+')).toBe('1+'); expect(normGrade('1 등급')).toBe('1'); expect(normGrade('등외')).toBe('등외'); });
 });
+import { splitByShipper, fileKg } from './gradeSheet';
+describe('한 파일 여러 농가 (참푸른 양식)', () => {
+  it('줄마다 출하자 → 농가별 한 장, 파일 이름 계근중량', () => {
+    const a: unknown[][] = [['돼지도체 등급판정결과'], ['출하자명 : 농업회사법인(유)참푸른글로벌'], ['작업장명 : (유)참푸른글로벌', '', '판정일자 : 2026-12-01'], ['순번', '도체번호', '도체중(kg)', '최종등급', '출하자', '이력번호']];
+    for (let i = 0; i < 5; i++) a.push([i + 1, String(3126 + i), 90, '1', i < 3 ? '홍수용' : '오영현', '150081000592']);
+    const S = splitByShipper(parseGradeSheet(a, '1201 홍수용 오영현.xls', 2026));
+    expect(S.map((s) => [s.shipper, s.rows.length])).toEqual([['홍수용', 3], ['오영현', 2]]);
+    expect(fileKg('12.02(수) 박재우(65두)등판자료(8,020kg).xls')).toBe(8020);
+    expect(fileKg('12.03(목) 강세희(40두)등판자료.xls')).toBe(0);
+  });
+});

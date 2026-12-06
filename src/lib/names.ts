@@ -5,11 +5,10 @@ import { SEED_NAMEMAP } from '@/data/seed';
 const strip = (x: string) => x.replace(/\(.*\)/, '').trim();
 export function makeResolver(farms: string[], nameMap: NameMapRow[] = [], owners: { name: string; owner: string }[] = []) {
   const map = nameMap.concat(SEED_NAMEMAP.filter((d) => !nameMap.some((x) => x.source === d.source)));
-  // 농장주명 → 농장. 한 농장주가 담당농장 둘 이상이거나, '담당 아님' 맞춤에 그 이름이 있으면(예: 피그팜(금종찬) — 골드피그 사장님의 다른 농장) 어느 쪽인지 모르므로 쓰지 않음
-  const noOwn = map.filter((x) => x.excluded).map((x) => x.source.replace(/\s+/g, ''));
+  // 농장주명 → 농장. 한 농장주가 담당농장 둘 이상이면 어느 쪽인지 모르므로 쓰지 않음 ('피그팜(금종찬)'처럼 담당 아님으로 적어 둔 이름은 맞춤표가 먼저 걸러냄)
   const own = (n: string) => {
     const s = strip(n).replace(/\s+/g, '');
-    const L = owners.filter((o) => { const k = strip(o.owner ?? '').replace(/\s+/g, ''); return farms.includes(o.name) && k.length >= 2 && !noOwn.some((x) => x.includes(k)); });
+    const L = owners.filter((o) => { const k = strip(o.owner ?? '').replace(/\s+/g, ''); return farms.includes(o.name) && k.length >= 2; });
     const key = (o: { owner: string }) => strip(o.owner).replace(/\s+/g, '');
     const eq = [...new Set(L.filter((o) => key(o) === s).map((o) => o.name))];
     if (eq.length) return eq.length === 1 ? eq[0] : '';

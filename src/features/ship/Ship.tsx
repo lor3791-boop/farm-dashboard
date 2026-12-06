@@ -6,7 +6,7 @@ import * as XLSX from 'xlsx';
 import { useHerd } from '@/lib/ui';
 import { useAuth } from '@/lib/auth';
 import { useData } from '@/lib/data';
-import { parseGradeSheet, segRows, segsByTrace, type GradeSheet, type Seg } from '@/lib/gradeSheet';
+import { parseGradeSheet, segRows, segsByTrace, type GradeSheet, type Seg, splitByShipper } from '@/lib/gradeSheet';
 import { SHIP } from '@/data/snapshot';
 import { shortDest, estPay, pendingImports, shipBase, baseHas, shipKey, teamKey } from '@/lib/calc/ship';
 import { parseShipImport, type ShipImport } from '@/lib/shipImport';
@@ -17,7 +17,7 @@ import { ShipManualButton } from './ShipManual';
 import { Sheet } from '@/components/Sheet';
 import { GradeBulk } from './GradeBulk';
 import { DraftChip } from '@/components/DraftChip';
-import { matchTeam, teamRows, headGap, gapFlag, gapText, typYield } from '@/lib/gradeMatch';
+import { matchTeam, teamRows, headGap, gapFlag, gapText, typYield, plantDest, DFREQ } from '@/lib/gradeMatch';
 import { useIsPhone, thisMonth } from '@/lib/useIsPhone';
 
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
@@ -54,8 +54,12 @@ export function ShipUpload() {
       let g: GradeSheet | null = null, last = '';
       for (const n of wb.SheetNames) { try { g = parseGradeSheet(XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: '', raw: true }) as unknown[][], file.name); break; } catch (e) { last = String((e as Error).message); } }
       if (!g) throw new Error(last || '읽을 수 없는 파일');
+      // 한 파일에 여러 농가(참푸른 양식) → 일괄 창에서 농가별로
+      const parts = splitByShipper(g);
+      if (parts.length > 1) { setBulk([file]); return true; }
+      g = parts[0];
       const f = resolveFarm(g.shipper);
-      setSh(g); setFarm(f); setDate(g.date); setDest(f ? lastDest(f) : DESTS[0]); setWeigh('');
+      setSh(g); setFarm(f); setDate(g.date); setDest(plantDest(g.plant, DFREQ) || (f ? lastDest(f) : DESTS[0])); setWeigh(g.kg ? String(g.kg) : '');
       setSegs(segsByTrace(g.rows, f ? defGroup(f) : ''));
       return true;
     } catch (e) { setErr('등판서를 읽지 못했습니다: ' + (e as Error).message); return false; }
@@ -77,7 +81,7 @@ export function ShipUpload() {
     if (g) setSegs((L) => L.map((x) => ({ ...x, group: g })));
   }, [matchKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // 직접 입력이 없으면 팀 대시보드 출하기록에서 같은 농장·두수(같은 날 → 하루 전) 실적을 찾아 출하처·생체중량·출하일을 채움
-  const tm = sh && farm && !match.length ? matchTeam([{ farm, date: sh.date, n }], team)[0] : null;
+  const tm = sh && farm && !match.length ? matchTeam([{ farm, date: sh.date, n, kg: sh.kg, plant: sh.plant }], team)[0] : null;
   const tmKey = tm ? [tm.team.date, tm.team.n, tm.team.live, tm.team.dest].join('|') : '';
   useEffect(() => { if (!tm) return; setWeigh(String(r1(tm.team.live))); setDest(tm.team.dest); setDate(tm.team.date); }, [tmKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const summ = (k: 'g1p' | 'g1' | 'g2' | 'out') => S.reduce((a, x) => a + x[k], 0);
@@ -132,7 +136,7 @@ export function ShipUpload() {
             출하자 {sh.shipper || '—'} → <b>{farm || '농장 확인 필요'}</b> · 작업장 {sh.plant || '—'} · {n}두 · 도체중 합계 {fmt(r1(carc))}kg · 이력번호 {new Set(sh.rows.map((r) => r.trace)).size}개
             {dup && <><br /><span className="chip warn">같은 파일을 이미 저장했습니다</span></>}
              {tm && <><br /><span className={tm.nDiff ? 'chip warn' : 'chip ok'} style={{ whiteSpace: 'normal' }}>팀 대시보드 {md(tm.team.date)} {shortDest(tm.team.dest)} {tm.team.n}두·{fmt(r1(tm.team.live))}kg{tm.nDiff ? ' — 두수 다름' : ''}와 맞춤</span></>}
-            {(() => { const w = tm?.gap ? `팀 ${tm.team.n}두 · 등판서 ${n}두 (${Math.abs(tm.gap)}두 ${tm.gap > 0 ? '적음' : '많음'}) — 계류 중 폐사·폐기 확인` : (() => { const g = headGap(n, W, carc, typYield(shipBase().map((x) => ({ date: x[0], farm: x[1], live: x[4], carc: x[5] })), farm)); return gapFlag(g) ? gapText(g) : ''; })(); return w ? <><br /><span className="chip warn" style={{ whiteSpace: 'normal' }}>{w}</span></> : null; })()}
+            {(() => { const w = tm?.gap ? `팀 ${tm.team.n}두 · 등판서 ${n}두 (${Math.abs(tm.gap)}두 ${tm.gap > 0 ? '적음' : '많음'}) — ${tm.gap > 0 ? '계류 중 폐사·폐기 확인' : '두수 확인'}` : (() => { const g = headGap(n, W, carc, typYield(shipBase().map((x) => ({ date: x[0], farm: x[1], live: x[4], carc: x[5] })), farm)); return gapFlag(g) ? gapText(g) : ''; })(); return w ? <><br /><span className="chip warn" style={{ whiteSpace: 'normal' }}>{w}</span></> : null; })()}
             {match.length > 0 && <><br /><span className="chip info" style={{ whiteSpace: 'normal' }}>직접 입력한 {md(date)} 출하 {match.map((x) => `${x.group} ${x.n}두·${fmt(x.live)}kg`).join(', ')}와 맞춤 — 저장하면 등판서 성적으로 바뀝니다</span></>}
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'end', marginTop: 16 }}>

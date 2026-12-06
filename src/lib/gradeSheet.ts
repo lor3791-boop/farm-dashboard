@@ -1,8 +1,8 @@
 // 등급판정서(등판서) 읽기 — 도축장 양식·축평원 양식 모두 '두당 1행' 표를 찾아 읽는다.
 // 머리줄(도체번호·등급이 함께 있는 줄)을 찾고, 그 위쪽에서 출하자·판정일·작업장을 찾는다. 없으면 파일 이름에서 보충.
 export type Grade = '1+' | '1' | '2' | '등외';
-export interface GradeRow { no: string; trace: string; carc: number; grade: Grade; bf?: number; why?: string } // bf: 등지방두께(mm), why: 등판서의 등외 사유·비고
-export interface GradeSheet { file: string; kind: '도축장' | '축평원'; shipper: string; date: string; plant: string; rows: GradeRow[] }
+export interface GradeRow { no: string; trace: string; carc: number; grade: Grade; bf?: number; why?: string; who?: string } // who: 줄마다 적힌 출하자(참푸른 양식) // bf: 등지방두께(mm), why: 등판서의 등외 사유·비고
+export interface GradeSheet { file: string; kind: '도축장' | '축평원'; shipper: string; date: string; plant: string; rows: GradeRow[]; kg?: number } // kg: 파일 이름에 적힌 계근중량 '(8,020kg)'
 
 const S = (v: unknown) => (v === null || v === undefined ? '' : String(v)).replace(/\s+/g, ' ').trim();
 const num = (v: unknown) => { const n = Number(S(v).replace(/[,kg\s]/gi, '')); return Number.isFinite(n) ? n : NaN; };
@@ -45,6 +45,7 @@ export function parseGradeSheet(aoa: unknown[][], file: string, year = new Date(
   if (cCarc < 0) throw new Error('도체중 칸을 찾지 못했습니다');
   const cBf = find(hr, /등지방/);
   const cWhy = find(hr, /등외사유|판정사유|결함|사유|비고/);
+  const cWho = hr.findIndex((c) => /^(출하자|출하주|농가명|생산자)(명)?$/.test(c.replace(/\s/g, '')));
   const rows: GradeRow[] = [];
   for (let i = h + 1; i < grid.length; i++) {
     const r = grid[i];
@@ -53,7 +54,7 @@ export function parseGradeSheet(aoa: unknown[][], file: string, year = new Date(
     const carc = num(r[cCarc]); const g = normGrade(r[cGrade]);
     if (!(carc > 0) || !g) continue;
     const bf = cBf >= 0 ? num(r[cBf]) : NaN;
-    rows.push({ no, trace: cTrace >= 0 ? (r[cTrace] ?? '').replace(/\s/g, '') : '', carc, grade: g, ...(bf > 0 ? { bf } : {}), ...(cWhy >= 0 && r[cWhy] ? { why: r[cWhy] } : {}) });
+    rows.push({ no, trace: cTrace >= 0 ? (r[cTrace] ?? '').replace(/\s/g, '') : '', carc, grade: g, ...(bf > 0 ? { bf } : {}), ...(cWhy >= 0 && r[cWhy] ? { why: r[cWhy] } : {}), ...(cWho >= 0 && r[cWho] ? { who: r[cWho] } : {}) });
   }
   if (!rows.length) throw new Error('판정 행이 없습니다');
   // 머리줄 위쪽 정보: '라벨: 값' 또는 라벨 오른쪽 칸
@@ -70,8 +71,19 @@ export function parseGradeSheet(aoa: unknown[][], file: string, year = new Date(
     shipper: meta(/출하자|출하주|농가명|생산자|화주/) || fnName,
     date: normDate(meta(/판정일|등급판정일|도축일|도축일자/), year) || fnDate,
     plant: meta(/작업장|도축장|도축장명/),
-    rows
+    rows,
+    ...(fileKg(file) ? { kg: fileKg(file) } : {})
   };
+}
+// 파일 이름의 계근중량: '…등판자료(8,020kg).xls' → 8020
+export const fileKg = (file: string) => { const m = file.match(/\(([\d,]{3,})\s*kg\)/i); const n = m ? Number(m[1].replace(/,/g, '')) : 0; return n > 0 ? n : 0; };
+// 줄마다 출하자가 적힌 등판서(참푸른 양식: 머리 출하자 = 작업장 법인, 한 파일에 여러 농가) → 출하자별 한 장씩.
+// 출하자가 하나면 그 이름을 출하자로(머리에 법인 이름만 있을 때)
+export function splitByShipper(g: GradeSheet): GradeSheet[] {
+  const who = [...new Set(g.rows.map((r) => r.who ?? '').filter(Boolean))];
+  if (!who.length) return [g];
+  if (who.length === 1) return [{ ...g, shipper: who[0] }];
+  return who.map((w) => ({ ...g, shipper: w, rows: g.rows.filter((r) => r.who === w), kg: undefined }));
 }
 
 // 구간: 시작 행 위치 목록 → 구간별 묶음
