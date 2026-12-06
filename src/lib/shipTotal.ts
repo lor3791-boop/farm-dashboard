@@ -72,6 +72,13 @@ export function assignGroups(rows: TotRow[], groups: GroupCap[], over: Record<st
     if (o) { res[r.key] = { group: o === '-' ? '' : o, how: 'manual' }; if (o !== '-') used[uk(r, o)] = (used[uk(r, o)] ?? 0) + r.n; continue; }
     // 같은 농장·출하일 기록(피그온 출하, 직접 입력·등판서 — 그룹 있음): 두수가 같으면 그 그룹, 아니면 그날 두수가 가장 많은 그룹
     const same = pig.filter((x) => x.farm === r.farm && x.date === r.date && x.group);
+    // 그날 기록(등판서 가안 등)이 여러 그룹으로 나뉘어 있고 두수 합이 이 줄과 같으면 그대로 나눠 받는다
+    const gs = [...new Set(same.map((x) => x.group))];
+    if (gs.length > 1 && !same.some((x) => x.n === r.n) && same.reduce((a, x) => a + x.n, 0) === r.n) {
+      const parts = gs.map((g) => ({ group: g, n: same.filter((x) => x.group === g).reduce((a, x) => a + x.n, 0) }));
+      parts.forEach((p) => { used[uk(r, p.group)] = (used[uk(r, p.group)] ?? 0) + p.n; });
+      res[r.key] = { group: parts.sort((a, b) => b.n - a.n)[0].group, how: 'pigon', parts }; continue;
+    }
     const p = same.find((x) => x.n === r.n) ?? (() => { const m: Record<string, number> = {}; same.forEach((x) => (m[x.group] = (m[x.group] ?? 0) + x.n)); const g = Object.entries(m).sort((a, b) => b[1] - a[1])[0]; return g ? { group: g[0] } : undefined; })();
     if (p) { res[r.key] = { group: p.group, how: 'pigon' }; used[uk(r, p.group)] = (used[uk(r, p.group)] ?? 0) + r.n; continue; }
     // 선입선출: 출하일에 140일령 이상이고 전입 뒤인 그룹 중, 피그온 출하 누계(기준일 이후면 기준일 재고)를 아직 다 못 채운 가장 오래된 그룹

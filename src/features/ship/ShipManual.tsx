@@ -9,7 +9,8 @@ import type { ManualShip } from '@/data/types';
 import { fmt, md, r1 } from '@/lib/calc/dates';
 import { todayKST } from '@/lib/util';
 import { REF } from '@/lib/calc/herd';
-import { shortDest } from '@/lib/calc/ship';
+import { shortDest, baseHas } from '@/lib/calc/ship';
+import { DraftChip } from './DraftChip';
 
 const DESTS = ['일호', '참푸른', '신선', '중앙축산', '논산축협', '도도농장'];
 type F = { farm: string; group: string; date: string; dest: string; n: string; live: string };
@@ -106,7 +107,7 @@ export function ShipManualList() {
       {phone ? sorted.map((x) => (
         <button key={x.id} onClick={() => { setOpen(x.id); setDel(null); }} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, padding: '10px 4px', borderBottom: '1px solid #EFEBE3', background: 'transparent', border: 0, borderBottomStyle: 'solid', font: 'inherit', textAlign: 'left', color: 'inherit', cursor: 'pointer' }}>
           <span style={{ width: 46, fontWeight: 600 }}>{md(x.date)}</span>
-          <div style={{ flex: 1, minWidth: 0 }}><b>{x.farm}</b> {x.group}<div className="muted small">{shortDest(x.dest)} · 평체 {r1(x.live / x.n)}kg · {x.kind === 'grade' ? '등판서' : '직접 입력'}</div></div>
+          <div style={{ flex: 1, minWidth: 0 }}><b>{x.farm}</b> {x.group} {x.draft && !baseHas(x.date, x.farm) && <DraftChip />}<div className="muted small">{shortDest(x.dest)} · 평체 {r1(x.live / x.n)}kg · {x.kind === 'grade' ? '등판서' : '직접 입력'}</div></div>
           <b>{fmt(x.n)}<span style={{ fontWeight: 400, fontSize: 12 }}>두</span></b>
         </button>
       )) : sorted.length > 0 && (
@@ -114,7 +115,7 @@ export function ShipManualList() {
         <div className="gr gh small muted" style={{ gridTemplateColumns: g }}><div>출하일</div><div>농장 · 그룹</div><div>거래처</div><div className="r">두수</div><div className="r">평체</div><div className="r">지육율</div><div className="r">지급율</div><div className="r">1+·1</div><div>등록자</div><div /></div>
         {sorted.map((x) => (
           <div key={x.id} className="gr" style={{ gridTemplateColumns: g }}>
-            <div>{md(x.date)}</div><div><b>{x.farm}</b> {x.group}</div><div className="small">{shortDest(x.dest)}<div className="sub">{x.kind === 'grade' ? '등판서 ' + (x.range ?? '') : '직접 입력'}</div></div><div className="r b">{fmt(x.n)}</div><div className="r">{r1(x.live / x.n)}kg</div><div className="r">{x.yld}%</div><div className="r">{x.pay ? x.pay + '%' : '—'}</div><div className="r">{x.g1p}·{x.g1}</div><div className="small">{x.writer}{x.kind === 'grade' && x.date > REF ? <div className="sub">재고 차감</div> : null}{x.lowReason ? <div className="sub">저체중: {x.lowReason}</div> : null}</div>
+            <div>{md(x.date)}</div><div><b>{x.farm}</b> {x.group} {x.draft && (baseHas(x.date, x.farm) ? <span className="sub">종합 반영</span> : <DraftChip />)}</div><div className="small">{shortDest(x.dest)}<div className="sub">{x.kind === 'grade' ? '등판서 ' + (x.range ?? '') : '직접 입력'}</div></div><div className="r b">{fmt(x.n)}</div><div className="r">{r1(x.live / x.n)}kg</div><div className="r">{x.yld}%</div><div className="r">{x.pay ? x.pay + '%' : '—'}</div><div className="r">{x.g1p}·{x.g1}</div><div className="small">{x.writer}{x.kind === 'grade' && x.date > REF ? <div className="sub">재고 차감</div> : null}{x.lowReason ? <div className="sub">저체중: {x.lowReason}</div> : null}</div>
             <div className="r">{delBtn(x)}</div>
           </div>
         ))}

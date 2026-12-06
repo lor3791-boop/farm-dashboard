@@ -22,6 +22,15 @@ describe('출하실적종합(新)', () => {
     expect([A.a.how, A.c.how, A.d.how]).toEqual(['auto', 'pigon', 'manual']);
     expect(totAgg(rows.slice(0, 2)).n).toBe(110);
   });
+  it('종합 올리면 등판서 가안 그룹 이어받기 — 한 차가 두 그룹으로 나뉜 가안도 그대로', () => {
+    const r = (d: string, n: number, k: string) => ({ key: k, date: d, farm: '민서', raw: '', dest: '', n, live: n * 115, carc: n * 88, amount: 1, price: 0, pay: 0.77, g1p: 0, g1: 0, g2: 0, out: 0 });
+    const caps = [{ farm: '민서', group: '26-8', date: '2026-09-21', sold: 0, stock: 300, ageRef: 150 }, { farm: '민서', group: '26-9', date: '2026-10-08', sold: 0, stock: 300, ageRef: 130 }];
+    const draft = [{ farm: '민서', date: '2026-12-01', n: 25, group: '26-8' }, { farm: '민서', date: '2026-12-01', n: 15, group: '26-9' }, { farm: '민서', date: '2026-12-02', n: 40, group: '26-9' }];
+    const A = assignGroups([r('2026-12-01', 40, 'x'), r('2026-12-02', 40, 'y')], caps, {}, draft, '2026-11-05');
+    expect(A.x).toMatchObject({ group: '26-8', how: 'pigon' });
+    expect(A.x.parts).toEqual([{ group: '26-8', n: 25 }, { group: '26-9', n: 15 }]);
+    expect(A.y).toMatchObject({ group: '26-9', how: 'pigon' });
+  });
 });
 describe('선급금', () => {
   const l = (note: string, orig = 30000000, balance = 20000000) => ({ key: 'k', farm: 'f', raw: '', date: '', kind: '일반', orig, recovered: orig - balance, balance, month: 0, note });

@@ -93,5 +93,6 @@ export interface ManualShip {
   g1p: number; g1: number; g2: number; out: number; lowReason: string; writer: string; by?: string; at?: string;
   // 등판서 업로드분: kind 'grade', 도체중 합(carc), 같은 파일 묶음(batch), 도체번호 구간(range)
   kind?: 'manual' | 'grade'; carc?: number; batch?: string; file?: string; range?: string; plant?: string;
+  draft?: boolean; // 그룹 가안 — 등판서 올릴 때 고른 그룹(출하실적종합 전). 종합을 올리면 같은 날·두수 종합 줄이 이 그룹을 이어받음
   outWhy?: string; // 등외 사유 요약 '저체중 2·등지방얇음 1' (등판서)
 }
