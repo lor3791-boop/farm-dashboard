@@ -3,7 +3,7 @@
 import type { Thresholds } from '@/data/types';
 import { G as G0, LOTS as LOTS0, LAST_SHIP, WEEKLY, REF, TODAY as SNAP_TODAY, FARM_SURV, G_DEATH_1101_1105, type Lot, type GRow } from '@/data/snapshot';
 import { iso, days, addIso, r1 } from './dates';
-import { feedFirstShip, type FeedFirst } from './firstShip';
+import { feedFirstShip, SHORT_DAYS, type FeedFirst } from './firstShip';
 import type { FeedRow } from '@/lib/feedSheet';
 import { applyDeaths, type DeathLike, type Split, type DeathBase } from '@/share/applyDeaths';
 
@@ -83,7 +83,7 @@ export function buildGroups(T: Thresholds, firstShipByFarm: Record<string, numbe
   if (splitOut) Object.assign(splitOut, split);
   const shipped: Record<string, number> = {};
   live?.ships.forEach((x) => { if (x.date > REF && x.n > 0) shipped[x.farm + ' ' + x.group] = (shipped[x.farm + ' ' + x.group] ?? 0) + x.n; });
-  return G.map((r) => {
+  const out = G.map((r) => {
     const farm = r[0], group = r[1], who = farm + ' ' + group;
     const lots = LOTS[who] ?? [];
     const o = { farm, group, dong: r[2], date: r[3], inn: r[4], death: r[5], sold: r[6], stock: r[7], week: r[9], avgw: r[10], who, lots } as Group;
@@ -101,12 +101,8 @@ export function buildGroups(T: Thresholds, firstShipByFarm: Record<string, numbe
     o.bad = o.surv < T.problemSurvivalPct;
     { const a = LAST_SHIP[who], b = live?.lastShip?.[who]; o.last = (a && b ? (a > b ? a : b) : a || b) || null; } // 피그온 기준일 값 + 이후 출하
     o.since = o.last ? days(o.last, TODAY) : null;
-    { // 첫출하예정: 출하 전·사료 자료 있으면 두당 누적 사료섭취량(조견표) 기준, 아니면 (첫출하 체중 − 전입평체) ÷ 일당증체
-      const target = firstShipByFarm[farm] || T.firstShipWeightKg;
-      o.firstFeed = o.sold === 0 && live?.feed?.length ? feedFirstShip(o, live.feed, { targetKg: target, today: TODAY, feedAt: live.feedAt }) : null;
-      o.first = o.firstFeed?.date ?? addIso(o.date, Math.round((target - o.avgw) / T.defaultAdgKg));
-    }
-    o.firstOver = o.sold === 0 ? days(o.first, TODAY) : 0;
+    // 첫출하예정은 농장 평균 섭취 속도가 필요해서 모든 그룹을 만든 뒤 아래에서 정한다
+    o.firstFeed = o.sold === 0 && live?.feed?.length ? feedFirstShip(o, live.feed, { targetKg: firstShipByFarm[farm] || T.firstShipWeightKg, today: TODAY, feedAt: live.feedAt }) : null;
     o.exp = Math.round(o.net * (FARM_SURV[farm] || 0.95));
     const c1 = o.prog >= T.settleProgressPct;
     const c2 = o.sold > 0 && o.stock <= (o.inn * T.settleStockPct) / 100;
@@ -117,7 +113,6 @@ export function buildGroups(T: Thresholds, firstShipByFarm: Record<string, numbe
     if (o.age > T.delayRemainAge && o.stock > 0) why.push(`${T.delayRemainAge}일령 초과 · 재고 남음`);
     else if (o.age > T.delayNoShipAge && o.sold === 0) why.push(`${T.delayNoShipAge}일령 초과 · 출하 0두`);
     if (o.since !== null && o.since >= T.settleLastShipDays && o.prog < T.stallProgressPct) why.push(`출하 멈춤 ${o.since}일`);
-    if (o.sold === 0 && o.firstOver >= T.firstShipOverdueDays) why.push(`첫출하예정 ${o.firstOver}일 경과`);
     // 재고 마이너스 = 출하가 이 그룹에 너무 많이 붙음(그룹 매칭 확인) — 맨 앞에 빨갛게
     if (o.stock < 0) why.unshift(`출하 매칭 확인 · 재고 ${o.stock}두`);
     o.warn = why;
@@ -137,6 +132,22 @@ export function buildGroups(T: Thresholds, firstShipByFarm: Record<string, numbe
     o.stage = o.sold > 0 ? '출하 중' : '출하 전';
     return o;
   });
+  // 첫출하예정: 출하 전·사료 자료 있으면 두당 누적 사료섭취량(조견표) 기준, 아니면 (첫출하 체중 − 전입평체) ÷ 일당증체.
+  // 사료 자료 30일 미만 그룹은 섭취 속도를 같은 농장 출하 전 그룹(자료 30일 이상) 평균으로, 없으면 전체 평균으로.
+  const paceOf = (L: Group[]) => { const ok = L.filter((g) => g.firstFeed && g.firstFeed.paceFrom === 'own' && g.firstFeed.days >= SHORT_DAYS); const w = ok.reduce((a, g) => a + g.inn, 0); return w ? ok.reduce((a, g) => a + g.firstFeed!.k * g.inn, 0) / w : undefined; };
+  const allPace = paceOf(out);
+  out.forEach((o) => {
+    const target = firstShipByFarm[o.farm] || T.firstShipWeightKg;
+    if (o.sold === 0 && live?.feed?.length && (!o.firstFeed || o.firstFeed.days < SHORT_DAYS)) {
+      const fp = paceOf(out.filter((g) => g.farm === o.farm));
+      const pace = fp ?? allPace;
+      if (pace !== undefined) o.firstFeed = feedFirstShip(o, live.feed, { targetKg: target, today: TODAY, feedAt: live.feedAt, pace, paceFrom: fp !== undefined ? 'farm' : 'all' }) ?? o.firstFeed;
+    }
+    o.first = o.firstFeed?.date ?? addIso(o.date, Math.round((target - o.avgw) / T.defaultAdgKg));
+    o.firstOver = o.sold === 0 ? days(o.first, TODAY) : 0;
+    if (o.sold === 0 && o.firstOver >= T.firstShipOverdueDays) o.warn.push(`첫출하예정 ${o.firstOver}일 경과`);
+  });
+  return out;
 }
 
 export interface Agg { inn: number; net: number; death: number; sold: number; stock: number; claim: number; claimLeft: number; exp: number; surv: number; prog: number; mort: number }

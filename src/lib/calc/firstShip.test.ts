@@ -42,6 +42,24 @@ describe('사료 기준 첫출하예정', () => {
     const b = feedFirstShip({ ...g, stock: 900 }, feedOf(1), { targetKg: 113, today: '2026-10-31' })!;
     expect(b.perHead).toBeCloseTo(a.perHead * 1000 / 950, 0);
   });
+  it('자료 30일 미만은 받은 농장 평균 속도(pace)로 — 낮게 잡힌 그룹 자체 속도보다 빨라짐', () => {
+    const young = { ...g, date: '2026-11-05' }; // 사료는 11월까지 → 자료 25일
+    const per = (tableFeed(tableAge(30) + 25) - tableFeed(tableAge(30))) * 1000 * 0.6; // 첫 달이 조견표의 60%로 잡힘
+    const feed = [['A', '26-1', '2026-11', '사료', per]] as any;
+    const own = feedFirstShip(young, feed, { targetKg: 113, today: '2026-12-05' })!;
+    const farm = feedFirstShip(young, feed, { targetKg: 113, today: '2026-12-05', pace: 1, paceFrom: 'farm' })!;
+    expect(own.paceFrom).toBe('own');
+    expect(farm.paceFrom).toBe('farm');
+    expect(farm.pace).toBe(1);
+    expect(farm.date < own.date).toBe(true);
+    // 자료 30일 이상이면 pace를 줘도 그룹 자체 속도
+    expect(feedFirstShip(g, feedOf(1), { targetKg: 113, today: '2026-10-31', pace: 0.8 })!.paceFrom).toBe('own');
+  });
+  it('자료 14일 미만은 pace 있으면 전입부터 그 속도, 없으면 null', () => {
+    const f = [['A', '26-1', '2026-10', '사료', 5000]] as any, y = { ...g, date: '2026-10-25' };
+    const o = feedFirstShip(y, f, { targetKg: 113, today: '2026-10-31', pace: 1 })!;
+    expect(Math.abs(days(y.date, o.date) - (tableAge(113) - tableAge(30)))).toBeLessThanOrEqual(1);
+  });
   it('자료 없음·14일 미만은 null (일당증체 산식으로)', () => {
     expect(feedFirstShip(g, [], { targetKg: 113, today: '2026-10-31' })).toBeNull();
     expect(feedFirstShip({ ...g, date: '2026-10-25' }, [['A', '26-1', '2026-10', '사료', 5000]] as any, { targetKg: 113, today: '2026-10-31' })).toBeNull();
