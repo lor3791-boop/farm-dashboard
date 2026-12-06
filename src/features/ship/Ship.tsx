@@ -16,7 +16,7 @@ import type { ManualShip } from '@/data/types';
 import { ShipManualButton } from './ShipManual';
 import { Sheet } from '@/components/Sheet';
 import { GradeBulk } from './GradeBulk';
-import { DraftChip } from './DraftChip';
+import { DraftChip } from '@/components/DraftChip';
 import { matchTeam, teamRows } from '@/lib/gradeMatch';
 import { useIsPhone, thisMonth } from '@/lib/useIsPhone';
 

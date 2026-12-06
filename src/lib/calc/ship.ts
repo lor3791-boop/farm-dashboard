@@ -24,6 +24,12 @@ let BASE: ShipRow[] = SHIP;
 let KEYS = new Set(SHIP.map((x) => shipKey(x[0], x[1])));
 export const shipBase = () => BASE;
 export const baseHas = (date: string, farm: string) => KEYS.has(shipKey(date, farm));
+// 가안(등판서 일괄 올리기에서 고른 그룹, 종합 전) 두수 — 농장|그룹별. 공유화면 가안 표시용
+export function draftHeads(ships: ManualShip[]): Record<string, number> {
+  const o: Record<string, number> = {};
+  ships.forEach((m) => { if (m.draft && m.group && !baseHas(m.date, m.farm)) o[m.farm + '|' + m.group] = (o[m.farm + '|' + m.group] ?? 0) + m.n; });
+  return o;
+}
 export function setShipBase(tot: TotRow[]) {
   if (!tot.length) BASE = SHIP;
   else { const from = tot[0].date, to = tot[tot.length - 1].date; BASE = SHIP.filter((x) => x[0] < from || x[0] > to).concat(tot.map(totToRow)).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)); }

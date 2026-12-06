@@ -12,7 +12,7 @@ import { shortDest } from '@/lib/calc/ship';
 import { fmt, md, r1 } from '@/lib/calc/dates';
 import type { ManualShip } from '@/data/types';
 import { Sheet } from '@/components/Sheet';
-import { DraftChip } from './DraftChip';
+import { DraftChip } from '@/components/DraftChip';
 
 const DESTS = [...new Set(SHIP.map((x) => x[2]))].filter((d) => !d.includes('중단')).sort((a, b) => shortDest(a).localeCompare(shortDest(b), 'ko'));
 interface Item { id: number; sh: GradeSheet; farm: string; dest: string; weigh: string; segs: Seg[]; m: TeamMatch | null; cut: string; skip: boolean }

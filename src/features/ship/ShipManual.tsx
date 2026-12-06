@@ -10,7 +10,7 @@ import { fmt, md, r1 } from '@/lib/calc/dates';
 import { todayKST } from '@/lib/util';
 import { REF } from '@/lib/calc/herd';
 import { shortDest, baseHas } from '@/lib/calc/ship';
-import { DraftChip } from './DraftChip';
+import { DraftChip } from '@/components/DraftChip';
 
 const DESTS = ['일호', '참푸른', '신선', '중앙축산', '논산축협', '도도농장'];
 type F = { farm: string; group: string; date: string; dest: string; n: string; live: string };

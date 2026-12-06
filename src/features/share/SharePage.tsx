@@ -5,6 +5,7 @@ import { useAuth } from '@/lib/auth';
 import { buildGroups, buildTasks, REF, TODAY } from '@/lib/calc/herd';
 import { ShareView } from '@/share/ShareView';
 import { buildSharePayload } from '@/share/payload';
+import { draftHeads } from '@/lib/calc/ship';
 import { todayKST } from '@/lib/util';
 
 export function SharePage() {
@@ -17,7 +18,7 @@ export function SharePage() {
   const mine = deaths.filter((d) => d.farm === farm);
   const later = (d: (typeof deaths)[number]) => d.farm === farm && (d.date > REF || d.checked === false);
   const g = buildGroups(T, saved.firstShipByFarm, { deaths: deaths.filter((d) => !later(d)), ships: liveShips, groups, dongs: saved.groupDong, claimFix: saved.claimFix, feed, feedAt }).filter((r) => !saved.settled[r.who]);
-  const p = { ...buildSharePayload(farm, g, buildTasks(all), shipRows, REF, TODAY, T.problemSurvivalPct, undefined, [], saved.done), today: todayKST() };
+  const p = { ...buildSharePayload(farm, g, buildTasks(all), shipRows, REF, TODAY, T.problemSurvivalPct, undefined, [], saved.done, draftHeads(ships)), today: todayKST() };
   const key = saved.shareLinks[farm] ?? '';
   return (
     <>

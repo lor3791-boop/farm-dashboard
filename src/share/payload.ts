@@ -6,7 +6,7 @@ import type { ShipRow } from '@/data/snapshot';
 import { r1 } from '@/lib/calc/dates';
 const addDays = (d: string, n: number) => { const t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
 
-export interface ShareGroup { group: string; dong: string; date: string; net: number; death: number; sold: number; stock: number; surv: number; bad: boolean; age: number; week: number; weekly: number[]; claimLeft: number; inn?: number; claim?: number; vax?: Vax }
+export interface ShareGroup { group: string; dong: string; date: string; net: number; death: number; sold: number; stock: number; surv: number; bad: boolean; age: number; week: number; weekly: number[]; claimLeft: number; inn?: number; claim?: number; vax?: Vax; draft?: number }
 export interface ShareTask { d: string; group: string; dong: string; fmd: boolean }
 export interface ShareShip { d: string; n: number; w: number | null; y: number | null; a: number; b: number; c: number; o: number }
 // ref: 대시보드 쪽 원본 경로 — 농장이 고치거나 지울 때 어느 기록인지 가리킴
@@ -15,13 +15,13 @@ export interface ShareOther { date: string; dong: string; group: string; count: 
 export interface SharePayload { v: 1; farm: string; asOf: string; today: string; ageAt?: string; shipFrom: string; badPct: number; groups: ShareGroup[]; tasks: ShareTask[]; ships: ShareShip[]; others?: ShareOther[] }
 
 // groups: 이 농장 앱에서 등록한 폐사(share/{열쇠}/deaths)는 빼고 계산한 값 — 농장 앱이 그 폐사를 직접 더한다
-export function buildSharePayload(farm: string, groups: Group[], tasks: Task[], ships: ShipRow[], asOf: string, today: string, badPct = 94, shipFrom = '2026-08-01', others: ShareOther[] = [], done?: Record<string, boolean>): SharePayload {
+export function buildSharePayload(farm: string, groups: Group[], tasks: Task[], ships: ShipRow[], asOf: string, today: string, badPct = 94, shipFrom = '2026-08-01', others: ShareOther[] = [], done?: Record<string, boolean>, draft: Record<string, number> = {}): SharePayload {
   const G = groups.filter((r) => r.farm === farm);
   const dongOf = (who: string) => G.find((r) => r.who === who)?.dong ?? '—';
   return {
     v: 1, farm, asOf, today, ageAt: today, shipFrom, badPct,
     others: others.filter((d) => d.date >= addDays(today, -45)).map((d) => ({ date: d.date, dong: d.dong ?? '', group: d.group, count: d.count, ...(d.ref ? { ref: d.ref } : {}) })).sort((a, b) => (a.date < b.date ? 1 : -1)),
-    groups: G.map((r) => ({ group: r.group, dong: r.dong, date: r.date, net: r.net, death: r.death, sold: r.sold, stock: r.stock, surv: r.surv, bad: r.bad, age: r.age, week: r.week, weekly: r.weekly, claimLeft: r.claimLeft, inn: r.inn, claim: r.claim, vax: done ? vaxOf(r, done, today) : undefined })),
+    groups: G.map((r) => ({ group: r.group, dong: r.dong, date: r.date, net: r.net, death: r.death, sold: r.sold, stock: r.stock, surv: r.surv, bad: r.bad, age: r.age, week: r.week, weekly: r.weekly, claimLeft: r.claimLeft, inn: r.inn, claim: r.claim, vax: done ? vaxOf(r, done, today) : undefined, ...(draft[r.farm + '|' + r.group] ? { draft: draft[r.farm + '|' + r.group] } : {}) })),
     tasks: tasks.filter((t) => t.farm === farm).map((t) => ({ d: t.d, group: t.who.slice(farm.length + 1), dong: dongOf(t.who), fmd: t.job.startsWith('구제역') })),
     ships: ships.filter((x) => x[1] === farm && x[0] >= shipFrom).sort((a, b) => (a[0] < b[0] ? 1 : -1))
       .map((x) => ({ d: x[0], n: x[3], w: x[3] ? r1(x[4] / x[3]) : null, y: x[4] ? r1((x[5] / x[4]) * 100) : null, a: x[7], b: x[8], c: x[9], o: x[10] }))
