@@ -34,3 +34,18 @@ describe('등판서 ↔ 팀 대시보드 실적', () => {
     expect(fifoGroups([{ farm: '민서', n: 40 }, { farm: '민서', n: 40 }, { farm: '민서', n: 40 }], G)).toEqual(['26-8', '26-8', '26-9']);
   });
 });
+
+import { headGap, gapFlag } from './gradeMatch';
+describe('계류 중 폐사·폐기 (1~2두 차이)', () => {
+  it('팀 40두 ↔ 등판서 39두도 짝 (gap 1), 두수 같은 줄이 있으면 그쪽', () => {
+    const team = [T('2026-12-05', '욥', 40, 4600), T('2026-12-05', '욥', 45, 5200)];
+    expect(matchTeam([{ farm: '욥', date: '2026-12-05', n: 39 }, { farm: '욥', date: '2026-12-05', n: 45 }], team)).toMatchObject([{ gap: 1, nDiff: true, team: { n: 40 } }, { gap: 0, nDiff: false }]);
+    expect(matchTeam([{ farm: '욥', date: '2026-12-05', n: 36 }], team)[0]).toBeNull();
+  });
+  it('생체 대비 도체중이 1두분 모자라면 확인, 평소면 아님', () => {
+    const g = headGap(39, 40 * 115, 39 * 88.5, 0.77); // 40두 생체, 등판서 39두
+    expect(g).toBeCloseTo(1, 0);
+    expect(gapFlag(g)).toBe(true);
+    expect(gapFlag(headGap(40, 40 * 115, 40 * 88.5, 0.77))).toBe(false);
+  });
+});

@@ -17,7 +17,7 @@ import { ShipManualButton } from './ShipManual';
 import { Sheet } from '@/components/Sheet';
 import { GradeBulk } from './GradeBulk';
 import { DraftChip } from '@/components/DraftChip';
-import { matchTeam, teamRows } from '@/lib/gradeMatch';
+import { matchTeam, teamRows, headGap, gapFlag, gapText, typYield } from '@/lib/gradeMatch';
 import { useIsPhone, thisMonth } from '@/lib/useIsPhone';
 
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
@@ -132,6 +132,7 @@ export function ShipUpload() {
             출하자 {sh.shipper || '—'} → <b>{farm || '농장 확인 필요'}</b> · 작업장 {sh.plant || '—'} · {n}두 · 도체중 합계 {fmt(r1(carc))}kg · 이력번호 {new Set(sh.rows.map((r) => r.trace)).size}개
             {dup && <><br /><span className="chip warn">같은 파일을 이미 저장했습니다</span></>}
              {tm && <><br /><span className={tm.nDiff ? 'chip warn' : 'chip ok'} style={{ whiteSpace: 'normal' }}>팀 대시보드 {md(tm.team.date)} {shortDest(tm.team.dest)} {tm.team.n}두·{fmt(r1(tm.team.live))}kg{tm.nDiff ? ' — 두수 다름' : ''}와 맞춤</span></>}
+            {(() => { const w = tm?.gap ? `팀 ${tm.team.n}두 · 등판서 ${n}두 (${Math.abs(tm.gap)}두 ${tm.gap > 0 ? '적음' : '많음'}) — 계류 중 폐사·폐기 확인` : (() => { const g = headGap(n, W, carc, typYield(shipBase().map((x) => ({ date: x[0], farm: x[1], live: x[4], carc: x[5] })), farm)); return gapFlag(g) ? gapText(g) : ''; })(); return w ? <><br /><span className="chip warn" style={{ whiteSpace: 'normal' }}>{w}</span></> : null; })()}
             {match.length > 0 && <><br /><span className="chip info" style={{ whiteSpace: 'normal' }}>직접 입력한 {md(date)} 출하 {match.map((x) => `${x.group} ${x.n}두·${fmt(x.live)}kg`).join(', ')}와 맞춤 — 저장하면 등판서 성적으로 바뀝니다</span></>}
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'end', marginTop: 16 }}>
@@ -168,7 +169,7 @@ export function ShipUpload() {
   );
 }
 
-interface Row { key: string; date: string; farm: string; group: string; dest: string; n: number; live: number; carc: number; pay: number | null; payEst: boolean; g1p: number; g1: number; g2: number; out: number; src: '종합' | '등판서' | '직접 입력' | '피그온' | '팀 대시보드'; tkey?: string; draft?: boolean }
+interface Row { key: string; date: string; farm: string; group: string; dest: string; n: number; live: number; carc: number; pay: number | null; payEst: boolean; g1p: number; g1: number; g2: number; out: number; src: '종합' | '등판서' | '직접 입력' | '피그온' | '팀 대시보드'; tkey?: string; draft?: boolean; chk?: string }
 
 export function ShipStatus() {
   const { ships, farms, imports, asg, full, saved, save } = useHerd();
@@ -186,6 +187,15 @@ export function ShipStatus() {
       const pay = m.pay ?? estPay(m.dest, m.date);
       a.push({ key: m.id, date: m.date, farm: m.farm, group: m.group, dest: m.dest, n: m.n, live: m.live, carc: m.carc ?? r1((m.live * m.yld) / 100), pay, payEst: m.pay == null && pay != null, g1p: m.g1p, g1: m.g1, g2: m.g2, out: m.out, src: m.kind === 'grade' ? '등판서' : '직접 입력', draft: !!m.draft });
     });
+    // 계류 중 폐사·폐기 확인: 팀 줄(등판서로 도체중 채움)과 등판서(한 장 합계)의 생체 대비 도체중이 1~2두분 차이
+    const base = shipBase().map((x) => ({ date: x[0], farm: x[1], live: x[4], carc: x[5] }));
+    const typ: Record<string, number> = {};
+    const ty = (f: string) => (typ[f] ??= typYield(base, f));
+    const bt: Record<string, { n: number; live: number; carc: number }> = {};
+    ships.forEach((m) => { if (m.kind === 'grade' && m.batch && m.carc) { const b = (bt[m.batch] ??= { n: 0, live: 0, carc: 0 }); b.n += m.n; b.live += m.live; b.carc += m.carc; } });
+    const byId = new Map(ships.map((m) => [m.id, m]));
+    P.forEach((r, i) => { if (r.src !== 'team' || !(r.carc > 0)) return; const g = headGap(r.n, r.live, r.carc, ty(r.farm)); if (gapFlag(g)) { const x = a.find((o) => o.key === 'i' + i); if (x) x.chk = gapText(g); } });
+    a.forEach((x) => { const m = byId.get(x.key); const b = m?.batch ? bt[m.batch] : null; if (!b) return; const g = headGap(b.n, b.live, b.carc, ty(x.farm)); if (gapFlag(g)) x.chk = gapText(g); });
     return a;
   }, [ships, imports, asg, up.total.rows]);
   const months = useMemo(() => [...new Set([thisMonth(), ...rows.map((r) => r.date.slice(0, 7))])].sort().reverse(), [rows]);
@@ -243,7 +253,7 @@ export function ShipStatus() {
                 {G.map((r) => (
                   <button key={r.key} onClick={() => setOpen(r.key)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, padding: '10px 4px', background: 'transparent', border: 0, borderBottom: '1px solid #EFEBE3', font: 'inherit', textAlign: 'left', color: 'inherit', cursor: 'pointer', minHeight: 52 }}>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{!d && <span className="muted">{md(r.date)} · </span>}<b>{r.farm}</b> {r.group} {r.draft && <DraftChip />} <span className="muted small">{shortDest(r.dest)}</span></div>
+                      <div style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{!d && <span className="muted">{md(r.date)} · </span>}<b>{r.farm}</b> {r.group} {r.draft && <DraftChip />} {r.chk && <span className="chip warn" title={r.chk}>확인</span>} <span className="muted small">{shortDest(r.dest)}</span></div>
                       <div className="muted" style={{ fontSize: 12 }}>평체 {r1(r.live / r.n)}kg · 지육 {r1((r.carc / r.live) * 100)}% · 등급 {r1(((r.g1p + r.g1) / r.n) * 100)}%{r.pay != null ? ` · 지급 ${r.pay}%${r.payEst ? '(예상)' : ''}` : ''}</div>
                     </div>
                     <b style={{ fontSize: 17 }}>{fmt(r.n)}<span style={{ fontSize: 12, fontWeight: 400 }}>두</span></b>
@@ -258,7 +268,7 @@ export function ShipStatus() {
             {shown.map((r) => (
               <div key={r.key} className="gr" style={{ gridTemplateColumns: g }}>
                 <div>{md(r.date)}({wd(r.date)})</div>
-                <div style={r.draft ? { background: '#ECE8F5', borderRadius: 6, padding: '0 4px' } : undefined}><b>{r.farm}</b> {r.group} {r.draft && <DraftChip />}</div>
+                <div style={r.draft ? { background: '#ECE8F5', borderRadius: 6, padding: '0 4px' } : undefined}><b>{r.farm}</b> {r.group} {r.draft && <DraftChip />} {r.chk && <span className="chip warn" title={r.chk}>확인</span>}</div>
                 <div className="small">{shortDest(r.dest)}</div>
                 <div className="r b">{fmt(r.n)}</div>
                 <div className="r">{fmt(Math.round(r.live))}</div>
@@ -273,6 +283,7 @@ export function ShipStatus() {
         )}
         {(() => { const r = L.find((x) => x.key === open); return r ? (
           <Sheet title={<>{r.farm} {r.group} <span className="muted" style={{ fontWeight: 400, fontSize: 14 }}>{md(r.date)}({wd(r.date)}) · {fmt(r.n)}두</span></>} onClose={() => setOpen(null)}>
+            {r.chk && <div style={{ marginBottom: 10 }}><span className="chip warn" style={{ whiteSpace: 'normal' }}>{r.chk}</span></div>}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12, fontSize: 14 }}>
               {([['거래처', shortDest(r.dest)], ['총생체중', fmt(Math.round(r.live)) + 'kg'], ['출하평체', r1(r.live / r.n) + 'kg'], ['지급율', r.pay == null ? '—' : r.pay + '%' + (r.payEst ? ' (예상)' : '')], ['지육율', r1((r.carc / r.live) * 100) + '%'], ['등급율', r1(((r.g1p + r.g1) / r.n) * 100) + '%'], ['1+', String(r.g1p)], ['1 / 2', r.g1 + ' / ' + r.g2], ['등외', String(r.out)]] as const).map(([l, v]) => <div key={l}><div className="muted small">{l}</div><b>{v}</b></div>)}
             </div>

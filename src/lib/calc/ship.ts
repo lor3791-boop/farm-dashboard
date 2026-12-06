@@ -31,7 +31,7 @@ export function draftHeads(ships: ManualShip[]): Record<string, number> {
   return o;
 }
 // 팀 대시보드 줄엔 지육·등급이 없다 → 같은 날·농장 등판서(한 파일 = 한 장)에서 채운다.
-// 두수 같은 장과 짝, 그래도 남은 줄·장이 하나씩이면 그 둘을 짝. 생체·두수·출하처는 팀 값 그대로.
+// 두수 같은 장 → 1~2두 차이 장 → 남은 줄·장이 하나씩이면 그 둘을 짝. 생체·두수·출하처는 팀 값 그대로.
 export function fillTeamGrades(imp: ImpRow[], manual: ManualShip[]): ImpRow[] {
   const day: Record<string, { n: number; carc: number; g1p: number; g1: number; g2: number; out: number }[]> = {};
   const by: Record<string, { n: number; carc: number; g1p: number; g1: number; g2: number; out: number }> = {};
@@ -48,7 +48,10 @@ export function fillTeamGrades(imp: ImpRow[], manual: ManualShip[]): ImpRow[] {
     const sheets = day[d].slice();
     const idx = out.map((r, i) => (r.src === 'team' && !(r.carc > 0) && shipKey(r.date, r.farm) === d ? i : -1)).filter((i) => i >= 0);
     const fill = (i: number, s: (typeof sheets)[number]) => { out[i] = { ...out[i], carc: s.carc, g1p: s.g1p, g1: s.g1, g2: s.g2, out: s.out }; };
-    const left = idx.filter((i) => { const j = sheets.findIndex((s) => s.n === out[i].n); if (j < 0) return true; fill(i, sheets[j]); sheets.splice(j, 1); return false; });
+    // 두수 같은 장 → 1~2두 차이(계류 중 폐사·폐기) 가까운 장 → 남은 게 하나씩이면 그 둘
+    const take = (i: number, ok: (s: (typeof sheets)[number]) => boolean) => { const L = sheets.filter(ok).sort((a, b) => Math.abs(a.n - out[i].n) - Math.abs(b.n - out[i].n)); if (!L.length) return false; fill(i, L[0]); sheets.splice(sheets.indexOf(L[0]), 1); return true; };
+    let left = idx.filter((i) => !take(i, (s) => s.n === out[i].n));
+    left = left.filter((i) => !take(i, (s) => Math.abs(s.n - out[i].n) <= 2));
     if (left.length === 1 && sheets.length === 1) fill(left[0], sheets[0]);
   });
   return out;

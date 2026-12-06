@@ -6,9 +6,9 @@ import { useHerd } from '@/lib/ui';
 import { useAuth } from '@/lib/auth';
 import { useData } from '@/lib/data';
 import { parseGradeSheet, segRows, segsByTrace, type GradeSheet, type Seg } from '@/lib/gradeSheet';
-import { matchTeam, teamRows, fifoGroups, type TeamMatch } from '@/lib/gradeMatch';
+import { matchTeam, teamRows, fifoGroups, headGap, gapFlag, gapText, typYield, type TeamMatch } from '@/lib/gradeMatch';
 import { SHIP } from '@/data/snapshot';
-import { shortDest } from '@/lib/calc/ship';
+import { shortDest, shipBase } from '@/lib/calc/ship';
 import { fmt, md, r1 } from '@/lib/calc/dates';
 import type { ManualShip } from '@/data/types';
 import { Sheet } from '@/components/Sheet';
@@ -29,6 +29,14 @@ export function GradeBulk({ files, onClose, onDone }: { files: File[]; onClose: 
   const team = useMemo(() => teamRows(uploads), [uploads]);
   const groupsOf = (f: string) => all.filter((r) => r.farm === f).sort((a, b) => (a.date < b.date ? -1 : 1));
   const resolveFarm = makeResolver(farms, data?.nameMap, data?.farms);
+  const base = useMemo(() => shipBase().map((x) => ({ date: x[0], farm: x[1], live: x[4], carc: x[5] })), []);
+  // 계류 중 폐사·폐기 확인: 팀 두수와 1~2두 차이, 또는 생체 대비 도체중이 1~2두분 차이
+  const warnOf = (x: Item) => {
+    const n = x.sh.rows.length, W = Number(x.weigh), carc = x.sh.rows.reduce((a, r) => a + r.carc, 0);
+    if (x.m && x.m.gap) return `팀 ${x.m.team.n}두 · 등판서 ${n}두 (${Math.abs(x.m.gap)}두 ${x.m.gap > 0 ? '적음' : '많음'}) — 계류 중 폐사·폐기 확인`;
+    const g = headGap(n, W, carc, typYield(base, x.farm));
+    return gapFlag(g) ? gapText(g) : '';
+  };
 
   useEffect(() => {
     (async () => {
@@ -98,7 +106,7 @@ export function GradeBulk({ files, onClose, onDone }: { files: File[]; onClose: 
       {!items ? <div className="muted">읽는 중…</div> : (
         <>
           <div className="small" style={{ marginBottom: 10 }}>
-            {items.length}장 · 팀 실적 맞춤 {items.filter((x) => x.m && !x.m.nDiff).length} · 두수 다름 {items.filter((x) => x.m?.nDiff).length} · 팀 실적 없음 {items.filter((x) => !x.m).length}
+            {items.length}장 · 팀 실적 맞춤 {items.filter((x) => x.m && !x.m.nDiff).length} · 두수 다름 {items.filter((x) => x.m?.nDiff).length} · 팀 실적 없음 {items.filter((x) => !x.m).length}{items.some((x) => !x.skip && warnOf(x)) ? ` · 두수·중량 확인 ${items.filter((x) => !x.skip && warnOf(x)).length}` : ''}
             {!team.length && <div style={{ marginTop: 6 }}><span className="chip warn" style={{ whiteSpace: 'normal' }}>올린 팀 대시보드 출하기록이 없습니다 — 출하처·생체중량을 직접 넣어야 합니다</span></div>}
             {bad.length > 0 && <div style={{ marginTop: 6 }}><span className="chip bad" style={{ whiteSpace: 'normal' }}>읽지 못한 파일: {bad.join(', ')}</span></div>}
           </div>
@@ -144,6 +152,7 @@ export function GradeBulk({ files, onClose, onDone }: { files: File[]; onClose: 
                             {S.length > 1 && <button className="btn sm ghost" onClick={() => up(x.id, { segs: [{ start: 0, group: x.segs[0]?.group ?? '' }] })}>한 구간으로</button>}
                           </div>
                         </div>
+                        {warnOf(x) && <div style={{ marginTop: 6 }}><span className="chip warn" style={{ whiteSpace: 'normal' }}>{warnOf(x)}</span></div>}
                         {msg && <div style={{ marginTop: 6 }}><span className="chip warn">{msg}</span></div>}
                       </>
                     )}
