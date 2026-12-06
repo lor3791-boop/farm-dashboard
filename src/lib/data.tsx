@@ -7,7 +7,7 @@ import { mergeImports, type ShipImport, type ImpRow } from './shipImport';
 import { mergeFeed, feedAtOf, type FeedRow, type FeedUpload } from './feedSheet';
 import { unpackTotal, type TotRow } from './shipTotal';
 import type { FcBaseDoc, FcBaseMonths } from './fcBase';
-import { setShipBase } from './calc/ship';
+import { setShipBase, fillTeamGrades } from './calc/ship';
 import type { Loan, Monthly, FeedBin } from './bonds';
 
 // config 컬렉션에 저장하는 올린 파일 3종 (규칙 추가 없이 관리자만 읽고 씀)
@@ -48,7 +48,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [ships, setShips] = useState<(ManualShip & { id: string })[]>([]);
   const [groups, setGroups] = useState<(ManualGroup & { id: string })[]>([]);
   const [uploads, setUploads] = useState<(ShipImport & { id: string })[]>([]);
-  const imports = useMemo(() => mergeImports(uploads), [uploads]);
+  // 팀 대시보드 줄 지육·등급은 같은 날 등판서에서 채움 (출하현황·공유화면 등급 0% 방지)
+  const imports = useMemo(() => fillTeamGrades(mergeImports(uploads), ships), [uploads, ships]);
   // 피그온 그룹 사료 사용(정산자료 › 사료 사용에 올린 파일) — 사료 기준 첫출하예정에 쓴다
   const [feedUps, setFeedUps] = useState<(FeedUpload & { id: string })[]>([]);
   const feed = useMemo(() => mergeFeed(feedUps), [feedUps]);

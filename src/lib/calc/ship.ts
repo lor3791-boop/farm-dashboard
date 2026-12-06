@@ -30,6 +30,29 @@ export function draftHeads(ships: ManualShip[]): Record<string, number> {
   ships.forEach((m) => { if (m.draft && m.group && !baseHas(m.date, m.farm)) o[m.farm + '|' + m.group] = (o[m.farm + '|' + m.group] ?? 0) + m.n; });
   return o;
 }
+// 팀 대시보드 줄엔 지육·등급이 없다 → 같은 날·농장 등판서(한 파일 = 한 장)에서 채운다.
+// 두수 같은 장과 짝, 그래도 남은 줄·장이 하나씩이면 그 둘을 짝. 생체·두수·출하처는 팀 값 그대로.
+export function fillTeamGrades(imp: ImpRow[], manual: ManualShip[]): ImpRow[] {
+  const day: Record<string, { n: number; carc: number; g1p: number; g1: number; g2: number; out: number }[]> = {};
+  const by: Record<string, { n: number; carc: number; g1p: number; g1: number; g2: number; out: number }> = {};
+  manual.forEach((m) => {
+    if (m.kind !== 'grade' || !(m.carc && m.carc > 0)) return;
+    const k = shipKey(m.date, m.farm) + '|' + (m.batch || m.file || m.id);
+    const s = by[k] ?? (by[k] = { n: 0, carc: 0, g1p: 0, g1: 0, g2: 0, out: 0 });
+    s.n += m.n; s.carc += m.carc; s.g1p += m.g1p; s.g1 += m.g1; s.g2 += m.g2; s.out += m.out;
+  });
+  Object.entries(by).forEach(([k, s]) => { const d = k.split('|').slice(0, 2).join('|'); (day[d] ??= []).push(s); });
+  const out = imp.slice();
+  const days = new Set(imp.filter((r) => r.src === 'team' && !(r.carc > 0) && day[shipKey(r.date, r.farm)]).map((r) => shipKey(r.date, r.farm)));
+  days.forEach((d) => {
+    const sheets = day[d].slice();
+    const idx = out.map((r, i) => (r.src === 'team' && !(r.carc > 0) && shipKey(r.date, r.farm) === d ? i : -1)).filter((i) => i >= 0);
+    const fill = (i: number, s: (typeof sheets)[number]) => { out[i] = { ...out[i], carc: s.carc, g1p: s.g1p, g1: s.g1, g2: s.g2, out: s.out }; };
+    const left = idx.filter((i) => { const j = sheets.findIndex((s) => s.n === out[i].n); if (j < 0) return true; fill(i, sheets[j]); sheets.splice(j, 1); return false; });
+    if (left.length === 1 && sheets.length === 1) fill(left[0], sheets[0]);
+  });
+  return out;
+}
 export function setShipBase(tot: TotRow[]) {
   if (!tot.length) BASE = SHIP;
   else { const from = tot[0].date, to = tot[tot.length - 1].date; BASE = SHIP.filter((x) => x[0] < from || x[0] > to).concat(tot.map(totToRow)).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)); }
