@@ -509,8 +509,8 @@ export function makeLuka(__S, __R) {
   }
   function recomputeStatusRow(tabKey, row) {
     if (tabKey === 'lukaStatus') {
-      var netIn = Number(row.netIn) || 0, death = Number(row.death) || 0, shipped = Number(row.shipped) || 0;
-      row.stock = Math.max(0, netIn - death - shipped);
+      var netIn = Number(row.netIn) || 0, death = Number(row.death) || 0, shipped = Number(row.shipped) || 0, directSale = Number(row.directSale) || 0;
+      row.stock = Math.max(0, netIn - death - shipped - directSale);
       row.survivalRate = netIn ? (netIn - death) / netIn : 0;
     } else if (tabKey === 'reship') {
       var inH = Number(row.in) || 0, claim = Number(row.claim) || 0, death2 = Number(row.death) || 0, shipped2 = Number(row.shipped) || 0;
@@ -2590,7 +2590,7 @@ export function makeLuka(__S, __R) {
         netIn: g.headIn,
         death: g.deathPeriod,
         shipped: g.shipPeriod,
-        stock: Math.max(0, g.headIn - g.deathPeriod - g.shipPeriod),
+        stock: Math.max(0, g.headIn - g.deathPeriod - g.shipPeriod - ((donsubulMap && donsubulMap[base]) || 0)),
         survivalRate: g.headIn ? ((g.headIn - g.deathPeriod) / g.headIn) : 0,
         note: ''
       };
@@ -2725,7 +2725,7 @@ export function makeLuka(__S, __R) {
       if (existingLuka.length) {
         result.lukaStatusRows = existingLuka.map(function (r) {
           if (r.groupKey && donsubulMap[r.groupKey] !== undefined) {
-            return Object.assign({}, r, { directSale: donsubulMap[r.groupKey] });
+            return recomputeStatusRow('lukaStatus', Object.assign({}, r, { directSale: donsubulMap[r.groupKey] }));
           }
           return r;
         });
