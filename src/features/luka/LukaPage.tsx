@@ -93,7 +93,7 @@ const wavg = (rows: Row[], k: string, b: string) => { const s = rows.reduce((a, 
 const surv = (rows: Row[], b: string) => { const s = rows.reduce((a, r) => a + num(r[b]), 0); return s ? (s - rows.reduce((a, r) => a + num(r.death), 0)) / s : 0; };
 // 루카 현황판과 같은 재계산
 function recompute(t: TabKey, r: Row): Row {
-  if (t === 'lukaStatus') { const n = num(r.netIn); return { ...r, stock: Math.max(0, n - num(r.death) - num(r.shipped)), survivalRate: n ? (n - num(r.death)) / n : 0 }; }
+  if (t === 'lukaStatus') { const n = num(r.netIn); return { ...r, stock: Math.max(0, n - num(r.death) - num(r.shipped) - num(r.directSale)), survivalRate: n ? (n - num(r.death)) / n : 0 }; }
   if (t === 'reship') { const n = num(r.in); return { ...r, stock: Math.max(0, n - num(r.claim) - num(r.death) - num(r.shipped)), survivalRate: n ? (n - num(r.death)) / n : 0 }; }
   return r;
 }
@@ -118,7 +118,7 @@ function StatusTable({ t, rows, all, save }: { t: TabKey; rows: Row[]; all: Row[
       <thead><tr>{D.cols.map((c) => <th key={c.k} className={c.t === 'number' || c.t === 'percent' ? 'r' : ''}>{c.l}</th>)}</tr></thead>
       <tbody>
         {rows.length === 0 && <tr><td colSpan={D.cols.length} className="muted">표시할 내역이 없습니다</td></tr>}
-        {rows.map((r, j) => <tr key={j}>{D.cols.map((c) => <td key={c.k} className={c.t === 'number' || c.t === 'percent' ? 'r' : ''}>{cell(r, c)}</td>)}</tr>)}
+        {rows.map((r, j) => <tr key={j} style={r.settled ? { background: '#DCE8E1' } : undefined}>{D.cols.map((c) => <td key={c.k} className={c.t === 'number' || c.t === 'percent' ? 'r' : ''}>{cell(r, c)}</td>)}</tr>)}
         {rows.length > 0 && <tr className="b" style={{ background: '#F1EEE6' }}>{D.cols.map((c, i) => <td key={c.k} className={c.t === 'number' || c.t === 'percent' ? 'r' : ''}>{total(c, i)}</td>)}</tr>}
       </tbody>
     </table></div>
