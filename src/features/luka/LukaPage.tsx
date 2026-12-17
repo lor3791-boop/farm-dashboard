@@ -118,7 +118,7 @@ function StatusTable({ t, rows, all, save }: { t: TabKey; rows: Row[]; all: Row[
       <thead><tr>{D.cols.map((c) => <th key={c.k} className={c.t === 'number' || c.t === 'percent' ? 'r' : ''}>{c.l}</th>)}</tr></thead>
       <tbody>
         {rows.length === 0 && <tr><td colSpan={D.cols.length} className="muted">표시할 내역이 없습니다</td></tr>}
-        {rows.map((r, j) => <tr key={j} style={r.settled ? { background: '#DCE8E1' } : undefined}>{D.cols.map((c) => <td key={c.k} className={c.t === 'number' || c.t === 'percent' ? 'r' : ''}>{cell(r, c)}</td>)}</tr>)}
+        {rows.map((r, j) => <tr key={j}>{D.cols.map((c) => <td key={c.k} className={c.t === 'number' || c.t === 'percent' ? 'r' : ''} style={r.settled ? { background: '#DCE8E1' } : undefined}>{cell(r, c)}</td>)}</tr>)}
         {rows.length > 0 && <tr className="b" style={{ background: '#F1EEE6' }}>{D.cols.map((c, i) => <td key={c.k} className={c.t === 'number' || c.t === 'percent' ? 'r' : ''}>{total(c, i)}</td>)}</tr>}
       </tbody>
     </table></div>
